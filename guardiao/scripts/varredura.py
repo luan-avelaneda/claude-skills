@@ -130,7 +130,10 @@ R = [(i, s, t, re.compile(p), e, w) for i, s, t, p, e, w in R]
 
 AUTENTICA = re.compile(
     r"getUser\(|getClaims\(|\bauth\(\)|getServerSession|currentUser\(|requireUser|requireAuth|requireAdmin|verifyToken|"
-    r"jwtVerify|exigir\w*\(|autenticar\w*\(|verificar(?:Usuario|Sessao|Login)\w*\(|getAuth\(|validateRequest|getSessionUser", re.I)
+    r"jwtVerify|exigir\w*\(|autenticar\w*\(|verificar(?:Usuario|Sessao|Login)\w*\(|getAuth\(|validateRequest|getSessionUser|"
+    # FastAPI/Flask/Django/DRF: login por injeção de dependência, decorador ou permissão
+    r"Depends\(\s*(?:get_owner|get_current_user|current_user|get_user|require_\w+|auth\w*|get_auth\w*|verify\w*|get_session\w*)|"
+    r"Security\(|login_required|IsAuthenticated|permission_classes|request\.user\b|@jwt_required|get_jwt_identity\(", re.I)
 ASSINATURA = re.compile(r"constructEvent|createHmac|timingSafeEqual|verifySignature|x-signature|svix|crypto\.subtle\.verify|"
                         r"unwrap\(|verificarAssinatura", re.I)
 LIMITA = re.compile(r"rate_?limit|consumir_?limite|reservar_?ia|limiter|atenderChat|throttle", re.I)
@@ -177,7 +180,9 @@ def mascarar(s):
 
 def papel_jwt(corpo):
     try:
-        return json.loads(base64.urlsafe_b64decode(corpo + "=" * (-len(corpo) % 4))).get("role")
+        d = json.loads(base64.urlsafe_b64decode(corpo + "=" * (-len(corpo) % 4)))
+        # supabase-demo: chave pública e fixa do `supabase start`; não abre nenhum projeto na nuvem
+        return None if d.get("iss") == "supabase-demo" else d.get("role")
     except Exception:
         return None
 
@@ -328,6 +333,11 @@ class Varredura:
 
         if nome.endswith(".sql"):
             nus = re.sub(r"--[^\n]*", lambda x: " " * len(x.group(0)), t)
+            # RLS ligada em laço: execute format('alter table %I enable row level security', t)
+            # vale só para as tabelas citadas entre aspas no mesmo bloco DO
+            for bl in re.finditer(r"(?is)\bdo\s+(\$\w*\$)(.*?)\1", nus):
+                if re.search(r"(?i)alter\s+table\s+[^;']*%\w*[^;']*enable\s+row\s+level", bl.group(2)):
+                    self.rls.update(self.tab(x) for x in re.findall(r"'([A-Za-z_][\w.]*)'", bl.group(2)))
             for m in re.finditer(r'(?i)alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?([\w."]+)\s+(?:enable|force)\s+row\s+level', nus):
                 self.rls.add(self.tab(m.group(1)))
             for m in re.finditer(r'(?i)create\s+table\s+(?:if\s+not\s+exists\s+)?([\w."]+)', nus):

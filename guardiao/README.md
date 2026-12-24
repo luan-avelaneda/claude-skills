@@ -18,6 +18,8 @@ Sem `-g`, instala só no projeto atual.
 - `/guardiao só analise, não altere nada`
 - `/guardiao vou começar um app de agendamento, me ajude a escolher a stack`
 - `/guardiao minha chave da OpenAI vazou`
+- `/guardiao confira LGPD e as leis que se aplicam ao meu app`
+- `/guardiao use a equipe`: vários agentes com funções separadas e um cético que contesta os achados (gasta mais do seu plano)
 
 Também funciona em linguagem comum: "rode o guardião", "meu app está seguro?".
 
@@ -27,7 +29,7 @@ Sem instalar, cole no Claude Code:
 
 ## Limites
 
-Ela reduz riscos, mas não garante ausência de falhas nem vigia o app sozinha. Para dados de saúde, financeiros ou de crianças, contrate também um pentest profissional.
+Ela reduz riscos, mas não garante ausência de falhas nem vigia o app sozinha. Para dados de saúde, financeiros ou de crianças, contrate também um pentest profissional. A análise de leis não substitui advogado.
 
 ## Testes
 

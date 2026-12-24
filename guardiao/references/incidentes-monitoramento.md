@@ -52,5 +52,5 @@ Não recomende por prestígio: ferramenta sem ninguém olhando é custo sem prot
 OWASP Top 10:2025 (lista do que revisar em apps web) e ASVS (requisitos verificáveis); OWASP para LLM e agentes; CVE/OSV e o catálogo KEV da CISA (se está no KEV, já é explorado: priorize); MITRE ATT&CK para descrever o que o invasor fez e procurar rastros (ex.: T1078 contas válidas, T1190 app exposto, T1552 credenciais desprotegidas); NIST CSF 2.0 para maturidade: governar, identificar, proteger, detectar, responder, recuperar. Cite só quando ajudar a decisão.
 
 ## LGPD no app
-Mapa de dados, prazos e outras normas: `governanca.md`.
+Análise completa: `leis.md`. Prazos de incidente: `governanca.md` 4.
 Colete o mínimo; política de privacidade verdadeira, incluindo fornecedores e IA; permitir acessar, corrigir e excluir dados (inclusive storage, trechos vetoriais e fornecedores); prazo de retenção; contato do responsável; cuidado reforçado com saúde, biometria e crianças; backups com restauração testada.

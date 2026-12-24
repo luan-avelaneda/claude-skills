@@ -1,6 +1,6 @@
 ---
 name: guardiao
-description: Analista sênior de cibersegurança para apps, sites e programas, feitos com IA (vibe coding) ou não. Audita, corrige e acompanha a segurança de projetos com Supabase, Postgres, MySQL, MongoDB, Redis, Firebase e outros bancos; Vercel, Cloudflare, AWS, VPS, WordPress e servidores locais; APIs e assistentes de IA - RLS, acesso a dados de outros usuários por link ou ID, chaves expostas, login, senhas e 2FA, injeção, rate limit, bots que queimam tokens, limites de registros no banco, DDoS, quedas e sobrecarga, webhooks, uploads, dependências, OAuth/SSO/JWT, pentest autorizado, análise de logs, LGPD e PCI. Use sempre que o usuário disser "guardião", "rode a segurança", "meu app está seguro?", "posso publicar?", "proteja meu app", "fui hackeado", "vazou minha chave", "security audit", e também ao escolher banco, hospedagem ou autenticação, ou ao criar login, pagamento, upload, webhook, tabela com dados de usuários ou chat com IA, mesmo que ele não fale em segurança.
+description: Analista sênior de cibersegurança para apps, sites e programas, feitos com IA (vibe coding) ou não. Audita, corrige e acompanha a segurança de projetos com Supabase, Postgres, MySQL, MongoDB, Redis, Firebase e outros bancos; Vercel, Cloudflare, AWS, VPS, WordPress e servidores locais; APIs e assistentes de IA - RLS, acesso a dados de outros usuários por link ou ID, chaves expostas, login, senhas e 2FA, injeção, rate limit, bots que queimam tokens, limites de registros no banco, DDoS, quedas e sobrecarga, webhooks, uploads, dependências, OAuth/SSO/JWT, pentest autorizado, análise de logs, LGPD, GDPR e outras leis, PCI. Use sempre que o usuário disser "guardião", "rode a segurança", "meu app está seguro?", "posso publicar?", "proteja meu app", "fui hackeado", "vazou minha chave", "security audit", e também ao escolher banco, hospedagem ou autenticação, ou ao criar login, pagamento, upload, webhook, tabela com dados de usuários ou chat com IA, mesmo que ele não fale em segurança.
 ---
 
 # Guardião
@@ -28,6 +28,8 @@ Fale na língua do usuário, sem jargão solto. Em vez de "IDOR em /orders/:id",
 | "Rode o guardião", "está seguro?", "posso publicar?" | **Auditar e corrigir** (padrão, abaixo) |
 | Usuário pediu só análise ou relatório | Auditar, sem editar nada |
 | Durante a criação de login, pagamento, upload, tabela, chat com IA | **Acompanhar**: aplique a referência do assunto já na construção e revise só o que mudou |
+| "Está dentro da LGPD?", termos, privacidade, outros países | **Conformidade**: leia `references/leis.md`. Por padrão só analisa; textos legais mudam com o ok do usuário |
+| "Use a equipe", auditoria completa com vários agentes | **Equipe**: leia `references/equipe.md` e siga os passos abaixo com papéis separados |
 | "Fui hackeado", chave vazada, gasto estranho, app caindo por ataque | **Incidente**: vá direto para `references/incidentes-monitoramento.md` |
 
 Não faça questionário. Descubra pelo código; pergunte só o que ele não responde e muda a decisão.
@@ -50,7 +52,8 @@ Identifique a stack e leia as referências correspondentes:
 | APIs públicas, cadastro, qualquer recurso pago por uso | `references/abuso-limites.md` |
 | Chat, assistente, agente ou chamada a modelo de IA | `references/ia.md` |
 | App em produção ou prestes a ir; medo de queda ou lentidão | `references/disponibilidade.md`, `references/incidentes-monitoramento.md` |
-| Dados pessoais, cartão, exigência de cliente ou auditoria, relatório para liderança | `references/governanca.md` |
+| Dados pessoais, venda a consumidor, menores, usuários de outros países, setor regulado | `references/leis.md` |
+| Cartão, exigência de cliente ou auditoria, relatório para liderança | `references/governanca.md` |
 | Vai provar falhas com o app rodando | `references/testes-praticos.md` |
 
 Liste: dados que doem se vazarem, papéis (visitante, usuário, admin, outra empresa), **todas** as entradas (rotas, server actions, edge functions, RPCs, webhooks, jobs, storage, realtime) e tudo que custa dinheiro por chamada. Essa lista é o que impede de esquecer uma rota; compare com ela no final.
@@ -82,6 +85,8 @@ As ferramentas acham padrões, mas as falhas que mais vazam dados são de lógic
 4. **Quantas vezes?** O que acontece com 10 mil chamadas? Quem paga?
 5. **O que devolve?** Só os campos necessários, sem detalhes de erro.
 6. **Dá para contornar?** Pular o pagamento, repetir cupom, chamar a etapa 3 sem a 2, usar valor negativo, disparar duas vezes ao mesmo tempo, chamar o Supabase direto sem passar pelo site.
+
+Atenção redobrada onde o servidor usa a **chave administrativa** (service_role/secret): ali RLS e 2FA do banco não valem, e a própria função precisa conferir dono, plano e 2FA. Compare também os textos legais com o que o código faz (`references/leis.md` 2).
 
 Cada achado precisa de evidência (`arquivo:linha`) e de um caminho de ataque concreto. Se não conseguir descrever como alguém exploraria, rebaixe para "melhoria" ou descarte. Alarme falso faz o usuário ignorar o alarme verdadeiro.
 
@@ -129,6 +134,9 @@ Depois rode a varredura de novo e volte à lista de entradas do passo 1: alguma 
 
 ## Pendente ou aceito
 <o que falta, risco e motivo>
+
+## Leis e conformidade
+<se houver dado pessoal ou venda: tabela de `references/leis.md` 8>
 
 ## Não verificado
 <sem acesso, fora do escopo, precisa de painel>

@@ -1,5 +1,5 @@
 """python3 testes/test_scripts.py — monta apps de mentira e confere os scripts."""
-import base64, functools, http.server, json, os, subprocess, sys, tempfile, threading, unittest
+import base64, functools, http.server, json, os, re, subprocess, sys, tempfile, threading, unittest
 
 S = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts")
 # Montados em partes para nenhum valor com cara de segredo existir no repositório.
@@ -43,6 +43,9 @@ SEGURO = {
     ".env": "STRIPE=" + STRIPE,
     ".env.example": "DATABASE_URL=postgres://user:password@localhost/db\nSTRIPE=sk_live_your_key_here",
     "lib/anon.ts": 'export const anon = "' + JWT("anon") + '"\nconst passwordLabel = t("Sua senha")',
+    "e2e/local.ts": 'export const chaveLocal = "' + ".".join([b({"alg": "HS256"}), b({"iss": "supabase-demo", "role": "service_role"}), "c2lnbmF0dXJh"]) + '"',
+    "supabase/migrations/2.sql": "create table a1 (id int);\ncreate table a2 (id int);\ndo $$ declare t text; begin\n"
+        "foreach t in array array['a1', 'a2'] loop execute format('alter table public.%I enable row level security', t); end loop; end $$;",
     "next.config.ts": 'export default { headers: () => [{ key: "Content-Security-Policy" }] }',
     "app/api/pedidos/route.ts": "export async function GET() { await supabase.auth.getClaims(); return db.query('select 1 where id=$1', [id]) }",
     "supabase/migrations/1.sql": 'create table if not exists "public"."pedidos" (id int);\nalter table only public.pedidos enable row level security;\n'
@@ -67,6 +70,36 @@ class T(unittest.TestCase):
             escrever(d, SEGURO); git(d, "init"); git(d, "add", "-A"); git(d, "commit", "-m", "x")
             j, r = varrer(d, "--historico", "--falhar-em", "media")
             self.assertEqual(j["achados"], []); self.assertEqual(r.returncode, 0)
+
+    def test_fastapi_login_por_dependencia_nao_vira_alarme(self):
+        with tempfile.TemporaryDirectory() as d:
+            escrever(d, {"requirements.txt": "fastapi\n",
+                "app/api/lessons.py": "from fastapi import APIRouter, Depends\nfrom app.auth import get_owner\n"
+                    "router = APIRouter()\n@router.get('/lessons/{id}')\n"
+                    "def get_lesson(id: str, owner=Depends(get_owner)):\n    return owned(id, owner)\n",
+                "app/api/aberta.py": "from fastapi import APIRouter\nrouter = APIRouter()\n"
+                    "@router.get('/publico')\ndef publico():\n    return {'ok': True}\n"})
+            j, _ = varrer(d)
+            semlogin = [a["arquivo"] for a in j["achados"] if a["regra"] == "rota-sem-login"]
+            self.assertNotIn("app/api/lessons.py", semlogin)
+            self.assertIn("app/api/aberta.py", semlogin)
+
+    def test_laco_de_rls_nao_esconde_tabela_esquecida(self):
+        with tempfile.TemporaryDirectory() as d:
+            escrever(d, {"supabase/migrations/1.sql": SEGURO["supabase/migrations/2.sql"] + "\ncreate table esquecida (id int);"})
+            j, _ = varrer(d)
+            self.assertEqual([a["titulo"] for a in j["achados"] if a["regra"] == "tabela-sem-rls"],
+                             ["Tabela 'esquecida' criada sem ENABLE ROW LEVEL SECURITY"])
+
+    def test_referencias_citadas_existem(self):
+        raiz = os.path.join(S, "..")
+        md = [os.path.join(raiz, "SKILL.md")] + [os.path.join(raiz, "references", f) for f in os.listdir(os.path.join(raiz, "references"))]
+        for f in md:
+            with open(f, encoding="utf-8") as h:
+                t = h.read()
+            for x in re.findall(r"`(?:references/)?([\w-]+\.md)`", t):
+                if x not in ("SKILL.md", "CLAUDE.md"):
+                    self.assertTrue(os.path.exists(os.path.join(raiz, "references", x)), f"{x} em {f}")
 
     def test_outras_tecnologias(self):
         with tempfile.TemporaryDirectory() as d:

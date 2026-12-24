@@ -23,7 +23,7 @@ Ofereça caminhos: corrigir agora, mitigar hoje e corrigir até uma data, ou lan
 **Métricas úteis:** críticos abertos e idade, tempo de correção, entradas revisadas / total, contas admin com 2FA, dias desde a última restauração de backup testada. "Número de alertas" não mede segurança.
 
 ## 4. LGPD
-Mapa simples: dado, finalidade, base legal, onde fica, quem recebe, por quanto tempo. Na dúvida, não colete.
+Mapa de dados, direitos, transferência internacional e demais leis (Brasil e exterior): `leis.md`. Aqui ficam só os prazos de incidente.
 
 Incidente (Resolução CD/ANPD nº 15/2024): se puder causar risco ou dano relevante, comunicar **ANPD e titulares em 3 dias úteis** a partir de saber que dados pessoais foram afetados; complementação em até 20 dias úteis; prazos em dobro para agentes de pequeno porte; registro de todo incidente, comunicado ou não, por 5 anos. Pesam: dado sensível, financeiro, de criança ou idoso, senha, sigilo profissional, larga escala. Confirme o texto vigente e recomende advogado.
 

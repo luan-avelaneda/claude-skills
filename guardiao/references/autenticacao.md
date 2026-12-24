@@ -34,6 +34,7 @@ using ((select auth.jwt()->>'aal') = 'aal2' or not exists (
   select 1 from auth.mfa_factors f where f.user_id = (select auth.uid()) and f.status = 'verified'));
 ```
 Teste com o papel `authenticated`: se der `permission denied` em `auth.mfa_factors`, mova a consulta para uma função `security definer` num schema privado e chame-a na policy. Para tabelas só de admin, exija `aal2` sem exceção. No servidor, confira o claim `aal`.
+- **2FA conferida só na tela não protege a ação.** Se o `aal2` é exigido apenas no layout/página mas a *server action*, rota ou webhook roda sem reconferir, quem tem só a senha (sessão `aal1`) chama a ação direto e contorna a 2FA — ainda pior quando a ação grava com `service_role`/*admin client*, que ignora a RLS. Exija `aal2` dentro de cada ação sensível e de todo caminho que usa a chave de serviço, não só no componente de tela. Ao ligar um canal externo (WhatsApp, e-mail secundário), confirme e avise o dono; ao trocar a senha, encerre ou avise esses vínculos.
 
 ## OAuth, OIDC, JWT e SSO
 - Use biblioteca mantida. Fluxo *authorization code* com **PKCE**; `state` preso à sessão e `nonce` no OIDC; `redirect_uri` exata. Nada de fluxo implícito nem token em URL.
