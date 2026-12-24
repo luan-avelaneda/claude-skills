@@ -1,0 +1,385 @@
+#!/usr/bin/env python3
+"""Varredura estática de segurança. Somente leitura, sem dependências, sem rede.
+
+Uso:
+  python3 varredura.py CAMINHO [--json] [--historico] [--falhar-em critica|alta|media]
+
+O resultado são INDÍCIOS: cada item precisa ser confirmado lendo o código.
+Ausência de achados não significa ausência de falhas (autorização, regra de
+negócio e configuração de painel não aparecem aqui). Segredos saem mascarados.
+"""
+import argparse
+import base64
+import json
+import os
+import re
+import subprocess
+import sys
+
+ORDEM = {"critica": 0, "alta": 1, "media": 2, "baixa": 3, "confirmar": 4}
+IGNORAR = {"node_modules", ".git", ".next", "dist", "build", "out", ".vercel", ".turbo",
+           "coverage", "venv", ".venv", "__pycache__", "vendor", ".expo", "target", ".svelte-kit",
+           ".wrangler", ".nuxt", ".output", ".dart_tool", "Pods"}
+CODIGO = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte", ".astro", ".py",
+          ".php", ".rb", ".go", ".java", ".cs", ".dart", ".kt", ".swift")
+TEXTO = CODIGO + (".sql", ".json", ".toml", ".yml", ".yaml", ".html", ".md", ".txt", ".sh",
+                  ".rules", ".xml", ".ini", ".cfg", ".conf", ".properties", ".pem", ".key", ".tf")
+LIMITE = 1_000_000
+
+SEGREDOS = [
+    ("Chave secreta Stripe", r"\b[sr]k_live_[A-Za-z0-9]{16,}"),
+    ("Chave Anthropic", r"\bsk-ant-[A-Za-z0-9_-]{20,}"),
+    ("Chave OpenAI", r"\bsk-(?:proj-|svcacct-)[A-Za-z0-9_-]{20,}|\bsk-[A-Za-z0-9]{40,}"),
+    ("Chave secreta Supabase", r"\bsb_secret_[A-Za-z0-9_-]{16,}"),
+    ("Token pessoal Supabase", r"\bsbp_[a-f0-9]{40}"),
+    ("Chave AWS", r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
+    ("Token GitHub", r"\bgh[pousr]_[A-Za-z0-9]{36,}|\bgithub_pat_[A-Za-z0-9_]{40,}"),
+    ("Chave Resend", r"\bre_[A-Za-z0-9]{8,}_[A-Za-z0-9]{16,}"),
+    ("Chave SendGrid", r"\bSG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}"),
+    ("Token Mercado Pago (produção)", r"\bAPP_USR-\d{10,}-\d{6}-[a-f0-9]{32}-\d+"),
+    ("Token Slack", r"\bxox[abprs]-[A-Za-z0-9-]{20,}"),
+    ("Chave privada", r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----"),
+    ("Senha em URL de banco", r"\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|rediss)://[^\s:/@'\"`]*:[^\s@'\"`]{4,}@[^\s'\"`]+"),
+]
+SEGREDOS = [(n, re.compile(p)) for n, p in SEGREDOS]
+JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.(eyJ[A-Za-z0-9_-]{8,})\.[A-Za-z0-9_-]{8,}")
+SENHA_FIXA = re.compile(
+    r"""(?i)\b\w*(?:senha|password|passwd|secret|api_?key|access_?token)\w*['"]?\s*[:=]\s*(['"])([^'"\s$<{]{6,})\1""")
+FICTICIO = re.compile(
+    r"(?i)example|exemplo|placeholder|your[-_]|\bseu|\bsua|x{4,}|\*{3,}|changeme|<[^>]+>|\$\{|process\.env|"
+    r":(?:password|senha|postgres|user|pass)@|\[(?:YOUR|SUA)|@(?:localhost|127\.0\.0\.1|db|postgres)\b")
+
+# (id, severidade, título, regex, extensões, por quê)
+R = [
+    ("env-publica", "critica", "Segredo em variável enviada ao navegador",
+     r"\b(?:NEXT_PUBLIC|VITE|EXPO_PUBLIC|REACT_APP|NUXT_PUBLIC|PUBLIC)_\w*(?:SECRET|SERVICE_ROLE|PRIVATE_KEY|PASSWORD|SENHA|OPENAI|ANTHROPIC|GEMINI|GROQ|DATABASE_URL)\w*",
+     None, "Prefixos públicos são embutidos no JavaScript que qualquer visitante baixa."),
+    ("ia-no-navegador", "critica", "SDK de IA habilitado no navegador",
+     r"dangerouslyAllowBrowser\s*:\s*true", CODIGO, "Expõe a chave de IA; qualquer pessoa gasta seus tokens."),
+    ("firebase-aberto", "critica", "Regra do Firebase aberta",
+     r"allow\s+[\w\s,]+:\s*if\s+true", (".rules",), "Qualquer pessoa lê ou escreve."),
+    ("rls-desligada", "critica", "RLS desligada explicitamente",
+     r"(?i)disable\s+row\s+level\s+security", (".sql",), "A tabela fica protegida apenas pelos GRANTs."),
+    ("sql-concatenado", "alta", "SQL montado com texto do usuário",
+     r"""(?i)\.(?:query|execute|raw|unsafe)\(\s*(?:`[^`]*\$\{|f["']|["'][^"'\n]*["']\s*(?:\+|%|\.format))|\$(?:query|execute)RawUnsafe\s*\(|\bsql\.raw\s*\(""",
+     CODIGO, "Possível injeção de SQL; use parâmetros."),
+    ("filtro-postgrest", "alta", "Filtro PostgREST interpolado",
+     r"\.(?:or|filter)\(\s*`[^`]*\$\{", CODIGO, "O usuário pode acrescentar condições ao filtro."),
+    ("comando-shell", "alta", "Comando do sistema com interpolação",
+     r"\bexec(?:Sync)?\(\s*`[^`]*\$\{|shell\s*=\s*True|os\.system\(\s*(?:f[\"']|\w+\s*\+)", CODIGO,
+     "Possível execução de comandos."),
+    ("eval", "alta", "Execução dinâmica de código", r"(?<![\w.])eval\s*\(|new\s+Function\s*\(", CODIGO,
+     "Se a entrada vier do usuário, é execução de código."),
+    ("desserializacao", "alta", "Desserialização insegura",
+     r"\bpickle\.loads?\(|\byaml\.load\((?![^)\n]*Safe)", (".py",), "Dados maliciosos executam código."),
+    ("tls-desligado", "alta", "Validação de certificado desligada",
+     r"rejectUnauthorized\s*:\s*false|verify\s*=\s*False|NODE_TLS_REJECT_UNAUTHORIZED", CODIGO,
+     "Permite interceptação do tráfego."),
+    ("papel-user-metadata", "alta", "user_metadata usado no código",
+     r"(?:raw_)?user_meta_?data", CODIGO + (".sql",),
+     "O próprio usuário edita esse campo: serve para nome/foto, nunca para permissão ou plano."),
+    ("policy-true", "alta", "Policy liberada para todos",
+     r"(?i)(?:using|with\s+check)\s*\(\s*true\s*\)", (".sql",), "Aceitável só para dado realmente público, e só em SELECT."),
+    ("grant-anon", "alta", "Permissão ampla para anon",
+     r"(?i)grant\s+(?:all|[^;]*\b(?:insert|update|delete)\b)[^;]*\bto\b[^;]*\banon\b", (".sql",),
+     "Visitante sem login pode escrever, salvo se a RLS impedir."),
+    ("xss-html", "media", "HTML inserido sem escape",
+     r"dangerouslySetInnerHTML|\.innerHTML\s*=(?!=)|v-html=|\{@html\s|document\.write\(", CODIGO,
+     "XSS se o conteúdo vier de usuário, banco ou IA."),
+    ("jwt-sem-verificar", "alta", "JWT lido sem verificar assinatura",
+     r"\bjwt\.decode\(|\bjwtDecode\(|\bjwt_decode\(|verify_signature[\"']?\s*:\s*False", CODIGO,
+     "Token forjado seria aceito se isto decidir acesso no servidor."),
+    ("getsession", "confirmar", "getSession() encontrado",
+     r"\.auth\.getSession\(", CODIGO, "No servidor não valida o usuário; use getClaims() ou getUser()."),
+    ("cors-aberto", "media", "CORS liberado para qualquer origem",
+     r"""(?i)Access-Control-Allow-Origin["']?\s*[,:=]\s*["']\*|\bcors\(\s*\)|allow_origins\s*=\s*\[\s*["']\*""", None,
+     "Grave se a rota usa cookie ou gasta recurso pago."),
+    ("token-localstorage", "media", "Token em localStorage",
+     r"(?i)localStorage\.setItem\([^)\n]*(?:token|jwt|session|senha|password)", CODIGO, "Qualquer XSS rouba a sessão."),
+    ("hash-fraco", "media", "Hash fraco (MD5/SHA1)",
+     r"""(?i)createHash\(\s*['"](?:md5|sha1)['"]|hashlib\.(?:md5|sha1)\(""", CODIGO, "Nunca para senha ou assinatura."),
+    ("aleatorio-fraco", "media", "Math.random() perto de token/código/senha",
+     r"(?i)(?:token|otp|c[oó]digo|code|senha|password|secret|convite|invite)\w*\s*=[^;\n]*Math\.random\(", CODIGO,
+     "Previsível; use crypto.randomUUID() ou crypto.randomInt()."),
+    ("debug-ligado", "media", "Modo debug ligado",
+     r"(?m)\bdebug\s*=\s*True\b|^\s*DEBUG\s*=\s*[\"']?(?:true|1)\b|productionBrowserSourceMaps\s*:\s*true", None,
+     "Vaza detalhes internos se for para produção."),
+    ("actions-prt", "alta", "Workflow com pull_request_target", r"\bpull_request_target\b", (".yml", ".yaml"),
+     "Código de terceiros pode rodar com acesso aos seus segredos."),
+]
+R = [(i, s, t, re.compile(p), e, w) for i, s, t, p, e, w in R]
+
+AUTENTICA = re.compile(
+    r"getUser\(|getClaims\(|\bauth\(\)|getServerSession|currentUser\(|requireUser|requireAuth|requireAdmin|verifyToken|"
+    r"jwtVerify|exigir\w*\(|autenticar\w*\(|verificar(?:Usuario|Sessao|Login)\w*\(|getAuth\(|validateRequest|getSessionUser", re.I)
+ASSINATURA = re.compile(r"constructEvent|createHmac|timingSafeEqual|verifySignature|x-signature|svix|crypto\.subtle\.verify|"
+                        r"unwrap\(|verificarAssinatura", re.I)
+LIMITA = re.compile(r"rate_?limit|consumir_?limite|reservar_?ia|limiter|atenderChat|throttle", re.I)
+CHAMA_IA = re.compile(r"messages\.(?:create|stream)\(|chat\.completions\.create\(|responses\.create\(|"
+                      r"\b(?:generateText|streamText|generateObject|streamObject)\(|generateContent(?:Stream)?\(|"
+                      r"api\.(?:openai|anthropic|groq)\.com|generativelanguage\.googleapis|AI\.run\(")
+MAX_TOKENS = re.compile(r"max_?(?:output_?|completion_?)?tokens", re.I)
+ROTA = re.compile(r"(?:^|/)(?:app/.*/route|pages/api/.*|src/pages/api/.*|supabase/functions/[^_/][^/]*/index|"
+                  r"api/[^_].*|functions/.*|server/api/.*)\.(?:js|ts|jsx|tsx|mjs|py)$")
+
+
+def mascarar(s):
+    s = s.strip()
+    return (s[:6] + "…" + f"[{len(s)} caracteres]") if len(s) > 10 else "…"
+
+
+def papel_jwt(corpo):
+    try:
+        return json.loads(base64.urlsafe_b64decode(corpo + "=" * (-len(corpo) % 4))).get("role")
+    except Exception:
+        return None
+
+
+def segredos_em(texto):
+    """Devolve (posição, nome, valor) de segredos com formato reconhecível."""
+    for nome, rx in SEGREDOS:
+        for m in rx.finditer(texto):
+            if not FICTICIO.search(m.group(0)):
+                yield m.start(), nome, m.group(0)
+    for m in JWT.finditer(texto):
+        if papel_jwt(m.group(1)) == "service_role":
+            yield m.start(), "Chave service_role do Supabase", m.group(0)
+
+
+def limpar(linha):
+    """Trecho para exibição, sem segredos."""
+    linha = linha.strip()[:400]
+    for _, _, v in list(segredos_em(linha)):
+        linha = linha.replace(v, mascarar(v))
+    linha = SENHA_FIXA.sub(lambda m: m.group(0).replace(m.group(2), "…"), linha)
+    return linha[:160]
+
+
+def git(raiz, *args):
+    try:
+        r = subprocess.run(["git", "-C", raiz, *args], capture_output=True, text=True, errors="replace")
+        return r.stdout if r.returncode == 0 else None
+    except FileNotFoundError:
+        return None
+
+
+class Varredura:
+    def __init__(self, raiz):
+        self.raiz = os.path.abspath(raiz)
+        self.achados, self.pulados, self.lidos = [], [], 0
+        self.rls, self.tabelas, self.cabecalhos = set(), [], False
+        self.manifestos = {}
+
+    def add(self, regra, sev, titulo, arq, linha=0, trecho="", porque=""):
+        self.achados.append(dict(regra=regra, severidade=sev, titulo=titulo, arquivo=arq,
+                                 linha=linha, trecho=trecho, porque=porque))
+
+    def arquivos(self):
+        for base, dirs, nomes in os.walk(self.raiz):
+            dirs[:] = sorted(d for d in dirs if d not in IGNORAR)
+            for n in sorted(nomes):
+                p = os.path.join(base, n)
+                if os.path.islink(p):
+                    continue
+                if n.lower().endswith(TEXTO) or n.startswith((".env", ".dev.vars", ".npmrc", "Dockerfile")) or n in ("_headers", ".gitignore"):
+                    yield p, os.path.relpath(p, self.raiz).replace(os.sep, "/")
+
+    def rodar(self):
+        rastreados = git(self.raiz, "ls-files")
+        rastreados = None if rastreados is None else set(rastreados.splitlines())
+        for p, rel in self.arquivos():
+            nome = os.path.basename(rel)
+            if nome in ("package-lock.json", "pnpm-lock.yaml", "yarn.lock", "composer.lock"):
+                self.manifestos.setdefault(os.path.dirname(rel), set()).add("lock")
+                continue
+            if nome in ("bun.lock", "npm-shrinkwrap.json"):
+                self.manifestos.setdefault(os.path.dirname(rel), set()).add("lock")
+            if nome == "package.json":
+                self.manifestos.setdefault(os.path.dirname(rel), set()).add("pkg")
+            if os.path.getsize(p) > LIMITE:
+                self.pulados.append(rel)
+                continue
+            try:
+                with open(p, encoding="utf-8", errors="replace") as f:
+                    t = f.read()
+            except OSError:
+                self.pulados.append(rel)
+                continue
+            self.lidos += 1
+            self.arquivo(rel, nome, t, rastreados)
+        self.final(rastreados)
+        self.achados.sort(key=lambda a: (ORDEM[a["severidade"]], a["arquivo"], a["linha"]))
+
+    def arquivo(self, rel, nome, t, rastreados):
+        env = nome.startswith((".env", ".dev.vars")) and not re.search(r"example|sample|template|exemplo", nome)
+        no_git = rastreados is not None and rel in rastreados
+        linhas = t.splitlines()
+
+        def ln(pos):
+            n = t.count("\n", 0, pos) + 1
+            return n, limpar(linhas[n - 1]) if n <= len(linhas) else ""
+
+        if env and no_git:
+            self.add("env-no-git", "critica", "Arquivo de variáveis versionado no git", rel,
+                     porque="Quem tem acesso ao repositório (ou ao histórico) tem as chaves. Rotacione-as.")
+        # .env local fora do git é o lugar certo dos segredos: não acusar.
+        if not env or no_git:
+            vistos = set()
+            for pos, tipo, valor in segredos_em(t):
+                n, tr = ln(pos)
+                vistos.add(n)
+                self.add("segredo", "critica", f"{tipo} no código", rel, n, tr,
+                         "Remover não basta: revogue e gere outra chave, pois ela fica no histórico.")
+            if nome.lower().endswith(CODIGO + (".json", ".toml", ".yml", ".yaml")):
+                for m in SENHA_FIXA.finditer(t):
+                    n, tr = ln(m.start())
+                    if n not in vistos and not FICTICIO.search(m.group(0)):
+                        self.add("senha-fixa", "confirmar", "Possível senha/chave fixa no código", rel, n, tr,
+                                 "Pode ser só um rótulo; confirme.")
+        if nome.endswith(".md"):
+            return
+        for rid, sev, tit, rx, ext, porque in R:
+            if ext and not nome.lower().endswith(ext):
+                continue
+            if rid == "debug-ligado" and env and not no_git:
+                continue
+            for i, m in enumerate(rx.finditer(t)):
+                if i == 5:
+                    self.add(rid, sev, tit + " (mais ocorrências no arquivo)", rel)
+                    break
+                n, tr = ln(m.start())
+                self.add(rid, sev, tit, rel, n, tr, porque)
+
+        if nome.lower().endswith(CODIGO):
+            cliente = re.match(r"""\s*(?://.*\n|/\*[\s\S]*?\*/|\s)*['"]use client['"]""", t)
+            if cliente and re.search(r"service_role|SERVICE_ROLE|SUPABASE_SECRET", t):
+                self.add("admin-no-cliente", "critica", "Chave administrativa em componente do navegador", rel,
+                         porque="service_role/secret ignora toda a RLS.")
+            rota = bool(ROTA.search(rel))
+            acao = bool(re.search(r"""(?m)^\s*['"]use server['"]""", t))
+            if (rota or acao) and not AUTENTICA.search(t):
+                if re.search(r"webhook", rel, re.I):
+                    if not ASSINATURA.search(t):
+                        self.add("webhook-sem-assinatura", "alta", "Webhook sem verificação de assinatura aparente", rel,
+                                 porque="Qualquer pessoa pode simular um pagamento aprovado.")
+                else:
+                    self.add("rota-sem-login", "confirmar", "Rota/ação sem verificação de login aparente", rel,
+                             porque="Confirme se é pública de propósito ou se um helper faz a checagem.")
+            m = CHAMA_IA.search(t)
+            if m:
+                n, tr = ln(m.start())
+                if not LIMITA.search(t):
+                    self.add("ia-sem-limite", "alta", "Chamada de IA sem limite de uso aparente", rel, n, tr,
+                             "Um bot em loop consome todo o seu crédito.")
+                if not MAX_TOKENS.search(t):
+                    self.add("ia-sem-max-tokens", "media", "Chamada de IA sem teto de tokens de saída", rel, n, tr,
+                             "Sem teto, cada resposta custa o máximo do modelo.")
+
+        if nome.endswith(".sql"):
+            nus = re.sub(r"--[^\n]*", lambda x: " " * len(x.group(0)), t)
+            for m in re.finditer(r'(?i)alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?([\w."]+)\s+(?:enable|force)\s+row\s+level', nus):
+                self.rls.add(self.tab(m.group(1)))
+            for m in re.finditer(r'(?i)create\s+table\s+(?:if\s+not\s+exists\s+)?([\w."]+)', nus):
+                self.tabelas.append((self.tab(m.group(1)), rel, *ln(m.start())))
+            for m in re.finditer(r"(?is)create\s+(?:or\s+replace\s+)?function\s+([\w.\"]+).*?(\$\w*\$).*?\2[^;]*;", nus):
+                f = m.group(0)
+                if re.search(r"(?i)security\s+definer", f) and not re.search(r"(?i)set\s+search_path", f):
+                    n, _ = ln(m.start())
+                    self.add("definer-search-path", "media", "SECURITY DEFINER sem search_path fixo", rel, n, m.group(1),
+                             "Permite sequestro de nomes de objetos com privilégio elevado.")
+        if nome in ("_headers", "vercel.json") or re.search(r"config\.(?:js|ts|mjs)$|middleware\.|proxy\.|hooks\.server|helmet", rel):
+            if re.search(r"(?i)content-security-policy|x-frame-options|helmet\(", t):
+                self.cabecalhos = True
+        if rel.startswith(".github/workflows/"):
+            for m in re.finditer(r"uses:\s*([\w.-]+/[\w./-]+)@(?![0-9a-f]{40}\b)(\S+)", t):
+                if not m.group(1).startswith("actions/"):
+                    n, tr = ln(m.start())
+                    self.add("action-sem-sha", "media", "GitHub Action de terceiro sem versão travada por SHA", rel, n, tr,
+                             "A tag pode ser trocada por código malicioso, como ocorreu com trivy-action em 2026.")
+
+    @staticmethod
+    def tab(n):
+        n = n.replace('"', "").lower()
+        return n[7:] if n.startswith("public.") else n
+
+    def final(self, rastreados):
+        for t, rel, n, tr in self.tabelas:
+            # tabela em outro schema não é exposta por padrão
+            if "." not in t and t not in self.rls:
+                self.add("tabela-sem-rls", "alta", f"Tabela '{t}' criada sem ENABLE ROW LEVEL SECURITY", rel, n, tr,
+                         "No Supabase, exposta à internet se anon/authenticated tiverem GRANT. Confirme no banco real.")
+        for d, tem in self.manifestos.items():
+            raiz_lock = "lock" in self.manifestos.get("", set())
+            if "pkg" in tem and "lock" not in tem and not raiz_lock:
+                self.add("sem-lockfile", "media", "Projeto sem lockfile", (d + "/" if d else "") + "package.json",
+                         porque="Cada deploy pode instalar versões diferentes, inclusive comprometidas.")
+        if rastreados is not None:
+            ig = subprocess.run(["git", "-C", self.raiz, "check-ignore", "-q", ".env"], capture_output=True)
+            if ig.returncode == 1 and ".env" not in rastreados:
+                self.add("gitignore-env", "media", ".env não está no .gitignore", ".gitignore",
+                         porque="Um 'git add .' distraído publica as chaves.")
+        if any("pkg" in v for v in self.manifestos.values()) and not self.cabecalhos:
+            self.add("sem-cabecalhos", "baixa", "Cabeçalhos de segurança não encontrados na configuração", "(projeto)",
+                     porque="Defina CSP, HSTS, X-Content-Type-Options e anti-clickjacking.")
+
+    def historico(self):
+        """Procura segredos em linhas adicionadas em qualquer commit."""
+        try:
+            p = subprocess.Popen(["git", "-C", self.raiz, "log", "--all", "-p", "--no-color", "--no-ext-diff", "--no-textconv",
+                                  "--unified=0", "--format=@@COMMIT %h"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                 text=True, errors="replace")
+        except FileNotFoundError:
+            return False
+        commit = arq = ""
+        vistos = set()
+        for l in p.stdout:
+            if l.startswith("@@COMMIT "):
+                commit = l.split()[1]
+            elif l.startswith("+++ "):
+                arq = l[4:].strip().removeprefix("b/")
+            elif l.startswith("+") and len(l) < 20000:
+                for _, tipo, v in segredos_em(l[1:]):
+                    if v not in vistos:
+                        vistos.add(v)
+                        self.add("segredo-historico", "critica", f"{tipo} no histórico do git", f"{arq} @ {commit}",
+                                 trecho=mascarar(v), porque="Continua acessível mesmo que o arquivo atual esteja limpo. Revogue.")
+        if git(self.raiz, "rev-parse", "--is-shallow-repository") == "true\n":
+            print("AVISO: clone raso; o histórico verificado está incompleto.", file=sys.stderr)
+        return p.wait() == 0
+
+
+def main():
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument("caminho", nargs="?", default=".")
+    a.add_argument("--json", action="store_true")
+    a.add_argument("--historico", action="store_true", help="também procura segredos em todos os commits")
+    a.add_argument("--falhar-em", choices=["critica", "alta", "media"], help="sai com código 1 nesta severidade ou pior")
+    o = a.parse_args()
+    if not os.path.isdir(o.caminho):
+        a.error(f"pasta não encontrada: {o.caminho}")
+    v = Varredura(o.caminho)
+    v.rodar()
+    if o.historico and not v.historico():
+        print("AVISO: não foi possível ler o histórico do git.", file=sys.stderr)
+    v.achados.sort(key=lambda x: ORDEM[x["severidade"]])
+    if o.json:
+        print(json.dumps(dict(arquivos_lidos=v.lidos, pulados=v.pulados, achados=v.achados), ensure_ascii=False, indent=1))
+    else:
+        for x in v.achados:
+            loc = x["arquivo"] + (f":{x['linha']}" if x["linha"] else "")
+            print(f"[{x['severidade'].upper()}] {x['titulo']} — {loc}  ({x['regra']})")
+            if x["trecho"]:
+                print(f"    {x['trecho']}")
+            if x["porque"]:
+                print(f"    → {x['porque']}")
+        tot = {s: sum(x["severidade"] == s for x in v.achados) for s in ORDEM}
+        print(f"\n{v.lidos} arquivos lidos. " + ", ".join(f"{k}: {n}" for k, n in tot.items()))
+        if v.pulados:
+            print(f"Não lidos (grandes ou ilegíveis): {', '.join(v.pulados[:20])}")
+        print("São indícios: confirme cada um no código. Zero achados não é prova de segurança.")
+    if o.falhar_em and any(ORDEM[x["severidade"]] <= ORDEM[o.falhar_em] for x in v.achados):
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

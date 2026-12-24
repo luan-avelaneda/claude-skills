@@ -1,0 +1,36 @@
+# Guardião
+
+Skill de segurança para o Claude Code: audita, corrige e acompanha apps feitos com ou sem IA.
+
+## Instalar
+
+Para todos os seus projetos:
+
+```bash
+npx skills add luan-avelaneda/claude-skills --skill guardiao -g -a claude-code
+```
+
+Sem `-g`, instala só no projeto atual.
+
+## Usar
+
+- `/guardiao`: audita e corrige o projeto aberto
+- `/guardiao só analise, não altere nada`
+- `/guardiao vou começar um app de agendamento, me ajude a escolher a stack`
+- `/guardiao minha chave da OpenAI vazou`
+
+Também funciona em linguagem comum: "rode o guardião", "meu app está seguro?".
+
+Sem instalar, cole no Claude Code:
+
+> Siga a skill em https://github.com/luan-avelaneda/claude-skills/tree/main/guardiao neste projeto
+
+## Limites
+
+Ela reduz riscos, mas não garante ausência de falhas nem vigia o app sozinha. Para dados de saúde, financeiros ou de crianças, contrate também um pentest profissional.
+
+## Testes
+
+```bash
+python3 testes/test_scripts.py && bash testes/sql.sh && node --test testes/guarda-ia.test.ts
+```

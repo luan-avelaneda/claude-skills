@@ -1,0 +1,137 @@
+"""python3 testes/test_scripts.py — monta apps de mentira e confere os scripts."""
+import base64, functools, http.server, json, os, subprocess, sys, tempfile, threading, unittest
+
+S = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts")
+# Montados em partes para nenhum valor com cara de segredo existir no repositório.
+STRIPE = "sk_" + "live_" + "a1B2" * 6
+b = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")
+JWT = lambda papel: ".".join([b({"alg": "HS256", "typ": "JWT"}), b({"iss": "supabase", "role": papel}), "c2lnbmF0dXJh"])
+
+
+def escrever(raiz, arquivos):
+    for p, t in arquivos.items():
+        p = os.path.join(raiz, p)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(t)
+
+
+def git(raiz, *a):
+    subprocess.run(["git", "-C", raiz, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *a],
+                   check=True, capture_output=True)
+
+
+def varrer(raiz, *a):
+    r = subprocess.run([sys.executable, f"{S}/varredura.py", raiz, "--json", *a], capture_output=True, text=True)
+    return json.loads(r.stdout), r
+
+
+VULNERAVEL = {
+    "package.json": "{}",
+    ".env": "STRIPE=" + STRIPE,
+    "components/Admin.tsx": '"use client"\nconst k = process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY\nconst j = "' + JWT("service_role") + '"\n',
+    "app/api/pedidos/route.ts": "export async function GET(r) { return db.query(`select * from p where id=${r.id}`) }",
+    "app/api/webhook/route.ts": "export async function POST(r) { await marcarPago(r) }",
+    "app/api/chat/route.ts": "const u = await getUser()\nconst x = await openai.chat.completions.create({ model })",
+    "supabase/migrations/1.sql": "create table public.pedidos (id int);\n-- alter table pedidos enable row level security;\n"
+        "create policy p on pedidos for all using (true);\n"
+        "create function f() returns void language sql security definer as $$ select 1 $$;",
+    ".github/workflows/x.yml": "on: pull_request_target\njobs: {a: {steps: [{uses: fulano/acao@v1}]}}",
+}
+SEGURO = {
+    "package.json": "{}", "package-lock.json": "{}", ".gitignore": ".env\n",
+    ".env": "STRIPE=" + STRIPE,
+    ".env.example": "DATABASE_URL=postgres://user:password@localhost/db\nSTRIPE=sk_live_your_key_here",
+    "lib/anon.ts": 'export const anon = "' + JWT("anon") + '"\nconst passwordLabel = t("Sua senha")',
+    "next.config.ts": 'export default { headers: () => [{ key: "Content-Security-Policy" }] }',
+    "app/api/pedidos/route.ts": "export async function GET() { await supabase.auth.getClaims(); return db.query('select 1 where id=$1', [id]) }",
+    "supabase/migrations/1.sql": 'create table if not exists "public"."pedidos" (id int);\nalter table only public.pedidos enable row level security;\n'
+        "create function f() returns void language sql security definer set search_path = '' as $$ select 1; $$;",
+}
+
+
+class T(unittest.TestCase):
+    def test_vulneravel(self):
+        with tempfile.TemporaryDirectory() as d:
+            escrever(d, VULNERAVEL); git(d, "init"); git(d, "add", "-A"); git(d, "commit", "-m", "x")
+            j, r = varrer(d)
+            esperado = {"env-no-git", "segredo", "env-publica", "admin-no-cliente", "sql-concatenado", "rota-sem-login",
+                        "webhook-sem-assinatura", "ia-sem-limite", "ia-sem-max-tokens", "tabela-sem-rls", "policy-true",
+                        "definer-search-path", "actions-prt", "action-sem-sha", "sem-lockfile"}
+            self.assertEqual(esperado - {a["regra"] for a in j["achados"]}, set())
+            self.assertNotIn(STRIPE, r.stdout); self.assertNotIn(JWT("service_role"), r.stdout)
+            self.assertEqual(varrer(d, "--falhar-em", "alta")[1].returncode, 1)
+
+    def test_seguro_sem_ruido(self):
+        with tempfile.TemporaryDirectory() as d:
+            escrever(d, SEGURO); git(d, "init"); git(d, "add", "-A"); git(d, "commit", "-m", "x")
+            j, r = varrer(d, "--historico", "--falhar-em", "media")
+            self.assertEqual(j["achados"], []); self.assertEqual(r.returncode, 0)
+
+    def test_historico(self):
+        with tempfile.TemporaryDirectory() as d:
+            git(d, "init"); escrever(d, {"a.ts": f'const k = "{STRIPE}"'}); git(d, "add", "-A"); git(d, "commit", "-m", "x")
+            escrever(d, {"a.ts": "limpo"}); git(d, "add", "-A"); git(d, "commit", "-m", "y")
+            self.assertNotIn("segredo", {a["regra"] for a in varrer(d)[0]["achados"]})
+            self.assertIn("segredo-historico", {a["regra"] for a in varrer(d, "--historico")[0]["achados"]})
+
+    def site(self, rotas, padrao=None):
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                t = rotas.get(self.path, padrao)
+                self.send_response(200 if t is not None else 404); self.end_headers(); self.wfile.write((t or "").encode())
+            def log_message(self, *a): pass
+        s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=s.serve_forever, daemon=True).start(); self.addCleanup(s.server_close); self.addCleanup(s.shutdown)
+        return subprocess.run([sys.executable, f"{S}/verificar_url.py", f"http://127.0.0.1:{s.server_port}/", "--autorizado"],
+                              capture_output=True, text=True, env={**os.environ, "no_proxy": "127.0.0.1", "NO_PROXY": "127.0.0.1"})
+
+    def test_url(self):
+        html = '<html><script src="/a.js"></script></html>'
+        r = self.site({"/": html, "/a.js": f'k="{STRIPE}"\n//# sourceMappingURL=a.js.map', "/a.js.map": '{"mappings":""}', "/.env": "CHAVE=abc"})
+        for t in ("Arquivo exposto: /.env ", "Stripe", "Source maps", "Content-Security-Policy"):
+            self.assertIn(t, r.stdout, r.stderr)
+        self.assertNotIn(STRIPE, r.stdout)
+        self.assertNotIn("Arquivo exposto", self.site({}, html).stdout)  # SPA devolve 200 para tudo
+
+    def test_url_exige_autorizacao(self):
+        self.assertNotEqual(subprocess.run([sys.executable, f"{S}/verificar_url.py", "http://127.0.0.1"], capture_output=True).returncode, 0)
+
+    def test_acesso(self):
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                quem = self.headers.get("Authorization")
+                st = 200 if quem == "a" or (quem and "furado" in self.path) else 500 if "quebrado" in self.path else 403
+                self.send_response(st); self.end_headers(); self.wfile.write(b"x")
+            def log_message(self, *a): pass
+        s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=s.serve_forever, daemon=True).start(); self.addCleanup(s.server_close); self.addCleanup(s.shutdown)
+        def roda(caminho):
+            with tempfile.TemporaryDirectory() as d:
+                escrever(d, {"c.json": json.dumps({"base": f"http://127.0.0.1:{s.server_port}",
+                    "atores": {"visitante": {}, "a": {"Authorization": "${TA}"}, "b": {"Authorization": "${TB}"}},
+                    "casos": [{"nome": "n", "caminho": caminho, "permitidos": ["a"]}]})})
+                return subprocess.run([sys.executable, f"{S}/testar_acesso.py", f"{d}/c.json", "--autorizado"], capture_output=True,
+                                      text=True, env={**os.environ, "TA": "a", "TB": "b", "no_proxy": "127.0.0.1"})
+        self.assertEqual(roda("/certo").returncode, 0)
+        r = roda("/furado"); self.assertEqual(r.returncode, 1); self.assertIn("como b: 200", r.stdout)
+        self.assertEqual(roda("/quebrado").returncode, 2)
+
+    def test_logs(self):
+        base = "2026-01-01T10:%02d:%02dZ"
+        ev = [{"ts": base % (0, i), "ip": "6.6.6.6", "method": "POST", "path": "/login?s=segredo", "status": 401} for i in range(15)]
+        ev += [{"ts": base % (1, 0), "ip": "6.6.6.6", "method": "POST", "path": "/login", "status": 200}]
+        ev += [{"ts": base % (2, i), "ip": "7.7.7.7", "user_id": "u9", "method": "GET", "path": f"/api/pedidos/{i}", "status": 200} for i in range(30)]
+        comb = '8.8.8.8 - - [01/Jan/2026:10:05:00 +0000] "GET /.env HTTP/1.1" 404 1 "-" "-"\nlixo\n'
+        with tempfile.TemporaryDirectory() as d:
+            escrever(d, {"a.jsonl": "\n".join(map(json.dumps, ev)), "b.log": comb, "n.log": comb.split("\n")[0].replace(".env", "ok")})
+            r = lambda *a: subprocess.run([sys.executable, f"{S}/analisar_logs.py", *a], capture_output=True, text=True).stdout
+            t = r(f"{d}/a.jsonl", f"{d}/b.log")
+            for x in ("SEGUIDAS DE SUCESSO", "usuário u9: percorreu 30 IDs", "8.8.8.8: 1 sondagens", "1 linhas não reconhecidas"):
+                self.assertIn(x, t)
+            linha = r(f"{d}/a.jsonl", "--ip", "6.6.6.6")
+            self.assertIn("16 de 16", linha); self.assertNotIn("segredo", linha)
+            self.assertIn("Nenhum dos padrões", r(f"{d}/n.log"))
+
+
+unittest.main()
