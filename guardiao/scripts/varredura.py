@@ -135,7 +135,9 @@ AUTENTICA = re.compile(
     r"Depends\(\s*(?:get_owner|get_current_user|current_user|get_user|require_\w+|auth\w*|get_auth\w*|verify\w*|get_session\w*)|"
     r"Security\(|login_required|IsAuthenticated|permission_classes|request\.user\b|@jwt_required|get_jwt_identity\(", re.I)
 ASSINATURA = re.compile(r"constructEvent|createHmac|timingSafeEqual|verifySignature|x-signature|svix|crypto\.subtle\.verify|"
-                        r"unwrap\(|verificarAssinatura", re.I)
+                        r"unwrap\(|verificarAssinatura|verify\w*(?:Webhook|Signature|Secret)|readWebhookRequest|"
+                        r"checkWebhookSecret|webhook[_-]?secret|signing[_-]?secret|x-webhook-signature|stripe-signature|"
+                        r"\bhmac\b|verificar\w*assinatura", re.I)
 LIMITA = re.compile(r"rate_?limit|consumir_?limite|reservar_?ia|limiter|atenderChat|throttle", re.I)
 CHAMA_IA = re.compile(r"messages\.(?:create|stream)\(|chat\.completions\.create\(|responses\.create\(|"
                       r"\b(?:generateText|streamText|generateObject|streamObject)\(|generateContent(?:Stream)?\(|"
@@ -187,12 +189,32 @@ def papel_jwt(corpo):
         return None
 
 
+def _chave_privada_real(texto, fim):
+    """Depois do cabeçalho PEM, há corpo de chave real (bloco base64 longo) e não conteúdo
+    interpolado/simulado? Evita o falso positivo de terminais simulados e de templates que
+    montam a chave em runtime (ex.: `-----BEGIN...-----\\n${gera()}\\n-----END...`)."""
+    corpo = texto[fim:fim + 1200]
+    corte = corpo.find("-----END")
+    if corte != -1:
+        corpo = corpo[:corte]
+    if "${" in corpo:  # valor interpolado em runtime, não uma chave literal
+        return False
+    if re.search(r"(?i)fakehash|simulad|simulated|exemplo|example|placeholder|dummy|redacted|your[-_ ]|\bseu\b|xxxx|\.\.\.", corpo):
+        return False
+    limpo = re.sub(r"\\[nrt]|\s", "", corpo)  # tira espaços e escapes \n \r \t literais
+    maior = max((len(bloco) for bloco in re.findall(r"[A-Za-z0-9+/=]+", limpo)), default=0)
+    return maior >= 100  # chave real tem centenas de caracteres base64; a simulada é curta
+
+
 def segredos_em(texto):
     """Devolve (posição, nome, valor) de segredos com formato reconhecível."""
     for nome, rx in SEGREDOS:
         for m in rx.finditer(texto):
-            if not FICTICIO.search(m.group(0)):
-                yield m.start(), nome, m.group(0)
+            if FICTICIO.search(m.group(0)):
+                continue
+            if nome == "Chave privada" and not _chave_privada_real(texto, m.end()):
+                continue
+            yield m.start(), nome, m.group(0)
     for m in JWT.finditer(texto):
         if papel_jwt(m.group(1)) == "service_role":
             yield m.start(), "Chave service_role do Supabase", m.group(0)

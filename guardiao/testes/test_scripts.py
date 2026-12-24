@@ -71,6 +71,38 @@ class T(unittest.TestCase):
             j, r = varrer(d, "--historico", "--falhar-em", "media")
             self.assertEqual(j["achados"], []); self.assertEqual(r.returncode, 0)
 
+    def test_pem_simulado_ou_interpolado_nao_e_segredo(self):
+        with tempfile.TemporaryDirectory() as d:
+            escrever(d, {"package.json": "{}",
+                "src/sim/keygen.js": "putFile(root, p, `-----BEGIN OPENSSH PRIVATE KEY-----\\n"
+                    "${fakeHash(p, 64)}\\n-----END OPENSSH PRIVATE KEY-----\\n`)\n",
+                "src/sim/seed.js": 'mkFile("id_ed25519", "-----BEGIN OPENSSH PRIVATE KEY-----\\nsimulado\\n")\n'})
+            j, _ = varrer(d)
+            chaves = [a for a in j["achados"] if "privada" in a["titulo"].lower()]
+            self.assertEqual(chaves, [], chaves)
+
+    def test_pem_real_continua_sendo_segredo(self):
+        corpo = "MIIBVwIBADANBgkqhkiG9w0BAQEFAASCAUEw" + "A1b2C3d4" * 30  # > 100 chars base64
+        with tempfile.TemporaryDirectory() as d:
+            escrever(d, {"package.json": "{}",
+                "src/deploy-key.ts": "const KEY = `-----BEGIN RSA PRIVATE KEY-----\n" + corpo + "\n-----END RSA PRIVATE KEY-----`\n"})
+            j, _ = varrer(d)
+            self.assertTrue([a for a in j["achados"] if "privada" in a["titulo"].lower()],
+                            "chave privada real deveria ser achada")
+
+    def test_webhook_verificado_por_helper_nao_vira_alarme(self):
+        with tempfile.TemporaryDirectory() as d:
+            escrever(d, {"package.json": "{}",
+                "src/routes/api/pagamento/webhook.js": "import { verifyWebhook } from '@/lib/pay.server'\n"
+                    "export const POST = async ({ request }) => { const c = verifyWebhook(request); "
+                    "if (!c.ok) return resp(401); await marcarPago() }\n",
+                "src/routes/api/outro/webhook.js":
+                    "export const POST = async ({ request }) => { await marcarPago(request) }\n"})
+            j, _ = varrer(d)
+            semass = [a["arquivo"] for a in j["achados"] if a["regra"] == "webhook-sem-assinatura"]
+            self.assertNotIn("src/routes/api/pagamento/webhook.js", semass)
+            self.assertIn("src/routes/api/outro/webhook.js", semass)
+
     def test_fastapi_login_por_dependencia_nao_vira_alarme(self):
         with tempfile.TemporaryDirectory() as d:
             escrever(d, {"requirements.txt": "fastapi\n",
