@@ -1,0 +1,6 @@
+# Cópias que o Claude Code sincroniza sozinho para ~/.claude/skills
+/synced/
+/.trash/
+
+__pycache__/
+.DS_Store
