@@ -33,4 +33,5 @@ Ela reduz riscos, mas não garante ausência de falhas nem vigia o app sozinha. 
 
 ```bash
 python3 testes/test_scripts.py && bash testes/sql.sh && node --test testes/guarda-ia.test.ts
+bash testes/bancos.sh   # precisa de Docker
 ```

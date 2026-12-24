@@ -68,6 +68,26 @@ class T(unittest.TestCase):
             j, r = varrer(d, "--historico", "--falhar-em", "media")
             self.assertEqual(j["achados"], []); self.assertEqual(r.returncode, 0)
 
+    def test_outras_tecnologias(self):
+        with tempfile.TemporaryDirectory() as d:
+            escrever(d, {
+                "composer.json": '{"require": {"laravel/framework": "*"}}', "Procfile": "web: x", "package-lock.json": "{}",
+                "package.json": '{"dependencies": {"express": "5", "mysql2": "3", "mongodb": "7", "redis": "5", "graphql": "16"}}',
+                "docker-compose.yml": 'services:\n  db:\n    image: mysql:8.4\n    ports:\n      - "3306:3306"\n  ok:\n    ports:\n      - "127.0.0.1:6379:6379"\n',
+                "a.php": "<?php $r = $db->query(\"select * from u where id=\" . $_GET['id']);",
+                "b.js": "users.findOne(req.body)\nusers.findOne({ email: String(req.body.email) })",
+                "schema.sql": "create table tarefas (id int auto_increment primary key) engine=InnoDB;"})
+            j, _ = varrer(d)
+            regras = [a["regra"] for a in j["achados"]]
+            for x in ("entrada-php", "nosql", "banco-exposto"):
+                self.assertEqual(regras.count(x), 1, x)
+            self.assertNotIn("tabela-sem-rls", regras)
+            for t in ("MySQL/MariaDB", "MongoDB", "Redis", "API em framework", "GraphQL/gRPC/tRPC/WebSocket", "Docker/Kubernetes",
+                      "Netlify/Railway/Render/Fly/Heroku"):
+                self.assertIn(t, j["tecnologias"])
+            ref = os.path.join(S, "..", "references")
+            self.assertTrue(all(os.path.exists(os.path.join(ref, r)) for r in j["tecnologias"].values()))
+
     def test_historico(self):
         with tempfile.TemporaryDirectory() as d:
             git(d, "init"); escrever(d, {"a.ts": f'const k = "{STRIPE}"'}); git(d, "add", "-A"); git(d, "commit", "-m", "x")

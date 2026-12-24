@@ -23,7 +23,8 @@ IGNORAR = {"node_modules", ".git", ".next", "dist", "build", "out", ".vercel", "
 CODIGO = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte", ".astro", ".py",
           ".php", ".rb", ".go", ".java", ".cs", ".dart", ".kt", ".swift")
 TEXTO = CODIGO + (".sql", ".json", ".toml", ".yml", ".yaml", ".html", ".md", ".txt", ".sh",
-                  ".rules", ".xml", ".ini", ".cfg", ".conf", ".properties", ".pem", ".key", ".tf")
+                  ".rules", ".xml", ".ini", ".cfg", ".conf", ".properties", ".pem", ".key", ".tf", ".prisma",
+                  ".gradle", ".kts", ".csproj", ".config", ".jsonc", ".mod")
 LIMITE = 1_000_000
 
 SEGREDOS = [
@@ -104,6 +105,24 @@ R = [
     ("debug-ligado", "media", "Modo debug ligado",
      r"(?m)\bdebug\s*=\s*True\b|^\s*DEBUG\s*=\s*[\"']?(?:true|1)\b|productionBrowserSourceMaps\s*:\s*true", None,
      "Vaza detalhes internos se for para produção."),
+    ("entrada-php", "alta", "Entrada do usuário direto em SQL, comando, arquivo ou HTML",
+     r"""(?i)(?:query|exec|prepare|system|shell_exec|passthru|include|require|include_once|require_once|echo|unserialize)\b[^;\n]*\$_(?:GET|POST|REQUEST|COOKIE)""",
+     (".php",), "Injeção de SQL/comando, inclusão de arquivo ou XSS."),
+    ("nosql", "alta", "Consulta MongoDB com código ou corpo da requisição inteiro",
+     r"\$where\b|\.(?:find|findOne|updateOne|updateMany|deleteOne|deleteMany)\(\s*req(?:uest)?\.(?:body|query)\b", CODIGO,
+     "O usuário pode mandar operadores como $ne e contornar o filtro."),
+    ("csrf-desligado", "media", "Proteção CSRF desligada",
+     r"@csrf_exempt|csrf\(\)\.disable\(\)|csrf\s*\(\s*AbstractHttpConfigurer::disable|IgnoreAntiforgeryToken", CODIGO,
+     "Aceitável em API sem cookie ou webhook assinado; grave com login por cookie."),
+    ("hosts-abertos", "media", "Aplicação aceita qualquer host", r"""ALLOWED_HOSTS\s*=\s*\[\s*["']\*""", (".py",),
+     "Permite envenenar links, como o de recuperar senha."),
+    ("orm-synchronize", "media", "ORM altera o banco sozinho", r"\bsynchronize\s*:\s*true", CODIGO,
+     "Em produção pode apagar colunas e dados."),
+    ("banco-exposto", "alta", "Porta de banco publicada pelo Docker em todas as interfaces",
+     r"""(?m)^\s*-\s*["']?(?:0\.0\.0\.0:)?\d+:(?:5432|3306|27017|6379|1433|9200|5984|11211)\b""", (".yml", ".yaml"),
+     "O Docker pode contornar o ufw. Use 127.0.0.1:PORTA:PORTA ou só a rede interna."),
+    ("docker-privilegiado", "alta", "Contêiner com controle do servidor",
+     r"\bprivileged\s*:\s*true|/var/run/docker\.sock", (".yml", ".yaml"), "Invadir o contêiner equivale a invadir a máquina."),
     ("actions-prt", "alta", "Workflow com pull_request_target", r"\bpull_request_target\b", (".yml", ".yaml"),
      "Código de terceiros pode rodar com acesso aos seus segredos."),
 ]
@@ -121,6 +140,34 @@ CHAMA_IA = re.compile(r"messages\.(?:create|stream)\(|chat\.completions\.create\
 MAX_TOKENS = re.compile(r"max_?(?:output_?|completion_?)?tokens", re.I)
 ROTA = re.compile(r"(?:^|/)(?:app/.*/route|pages/api/.*|src/pages/api/.*|supabase/functions/[^_/][^/]*/index|"
                   r"api/[^_].*|functions/.*|server/api/.*)\.(?:js|ts|jsx|tsx|mjs|py)$")
+
+
+# tecnologia -> (padrão, arquivos onde procurar, referência)
+MANIF = r"(?:package\.json|requirements[\w.-]*\.txt|pyproject\.toml|composer\.json|Gemfile|go\.mod|pom\.xml|build\.gradle(?:\.kts)?|pubspec\.yaml|[\w.-]+\.csproj|\.env[\w.-]*|(?:docker-)?compose[\w.-]*\.ya?ml|wrangler\.(?:toml|jsonc?)|schema\.prisma)$"
+STACK = [(n, re.compile(p, re.I), re.compile(a, re.I), ref) for n, p, a, ref in [
+    ("Supabase", r"", r"(?:^|/)supabase/", "banco.md"),
+    ("Supabase", r"supabase", MANIF, "banco.md"),
+    ("Postgres", r"postgres|\bpg\b|psycopg|asyncpg|npgsql|neondatabase|pgx", MANIF, "banco.md"),
+    ("Firebase", r"", r"(?:^|/)(?:firebase\.json|(?:firestore|storage|database)\.rules(?:\.json)?)$", "banco.md"),
+    ("Firebase", r"firebase", MANIF, "banco.md"),
+    ("MySQL/MariaDB", r"mysql|mariadb|planetscale", MANIF, "outros-bancos.md"),
+    ("SQL Server", r"mssql|sqlserver|tedious|pyodbc|Microsoft\.Data\.SqlClient", MANIF, "outros-bancos.md"),
+    ("SQLite/D1/Turso", r"sqlite|libsql|d1_databases", MANIF, "outros-bancos.md"),
+    ("MongoDB", r"mongo", MANIF, "outros-bancos.md"),
+    ("Redis", r"redis|valkey", MANIF, "outros-bancos.md"),
+    ("DynamoDB/Convex/Appwrite/PocketBase", r"dynamodb|convex|appwrite|pocketbase", MANIF, "outros-bancos.md"),
+    ("GraphQL/gRPC/tRPC/WebSocket", r"graphql|grpc|trpc|socket\.io|\"ws\"|websockets", MANIF, "apis.md"),
+    ("API em framework", r"\"(?:express|fastify|hono|koa|@nestjs/core)\"|fastapi|django|flask|laravel|rails|spring-boot|gin-gonic|AspNetCore", MANIF, "apis.md"),
+    ("Next.js/Nuxt/SvelteKit/Astro", r"\"(?:next|nuxt|@sveltejs/kit|astro)\"", r"package\.json$", "plataformas.md"),
+    ("Vercel", r"", r"(?:^|/)vercel\.(?:json|ts)$", "plataformas.md"),
+    ("Cloudflare", r"", r"(?:^|/)wrangler\.(?:toml|jsonc?)$", "plataformas.md"),
+    ("Netlify/Railway/Render/Fly/Heroku", r"", r"(?:^|/)(?:netlify\.toml|railway\.(?:json|toml)|render\.yaml|fly\.toml|Procfile|app\.yaml)$", "servidores.md"),
+    ("Docker/Kubernetes", r"", r"(?:^|/)(?:Dockerfile[\w.-]*|(?:docker-)?compose[\w.-]*\.ya?ml|Chart\.yaml|kustomization\.ya?ml)$", "servidores.md"),
+    ("Nginx/Apache/IIS/Caddy", r"", r"(?:^|/)(?:nginx[\w.-]*\.conf|\.htaccess|web\.config|Caddyfile)$", "servidores.md"),
+    ("WordPress", r"", r"(?:^|/)(?:wp-config\.php|wp-content/)", "servidores.md"),
+    ("IA", r"openai|anthropic|@ai-sdk|google-genai|generative-ai|groq|langchain|ollama", MANIF, "ia.md"),
+    ("Mobile/desktop", r"\"(?:expo|react-native|electron|@capacitor/core)\"|flutter|tauri", MANIF, "plataformas.md"),
+]]
 
 
 def mascarar(s):
@@ -168,7 +215,7 @@ class Varredura:
         self.raiz = os.path.abspath(raiz)
         self.achados, self.pulados, self.lidos = [], [], 0
         self.rls, self.tabelas, self.cabecalhos = set(), [], False
-        self.manifestos = {}
+        self.manifestos, self.stack = {}, {}
 
     def add(self, regra, sev, titulo, arq, linha=0, trecho="", porque=""):
         self.achados.append(dict(regra=regra, severidade=sev, titulo=titulo, arquivo=arq,
@@ -181,7 +228,8 @@ class Varredura:
                 p = os.path.join(base, n)
                 if os.path.islink(p):
                     continue
-                if n.lower().endswith(TEXTO) or n.startswith((".env", ".dev.vars", ".npmrc", "Dockerfile")) or n in ("_headers", ".gitignore"):
+                if n.lower().endswith(TEXTO) or n.startswith((".env", ".dev.vars", ".npmrc", "Dockerfile")) or n in (
+                        "_headers", ".gitignore", ".htaccess", "Caddyfile", "Procfile", "Gemfile"):
                     yield p, os.path.relpath(p, self.raiz).replace(os.sep, "/")
 
     def rodar(self):
@@ -206,6 +254,9 @@ class Varredura:
                 self.pulados.append(rel)
                 continue
             self.lidos += 1
+            for tec, rx, onde, ref in STACK:
+                if tec not in self.stack and onde.search(rel) and rx.search(t):
+                    self.stack[tec] = ref
             self.arquivo(rel, nome, t, rastreados)
         self.final(rastreados)
         self.achados.sort(key=lambda a: (ORDEM[a["severidade"]], a["arquivo"], a["linha"]))
@@ -303,7 +354,8 @@ class Varredura:
         return n[7:] if n.startswith("public.") else n
 
     def final(self, rastreados):
-        for t, rel, n, tr in self.tabelas:
+        # RLS só faz sentido em Postgres exposto por API; em MySQL/SQLite seria alarme falso
+        for t, rel, n, tr in self.tabelas if "Supabase" in self.stack else []:
             # tabela em outro schema não é exposta por padrão
             if "." not in t and t not in self.rls:
                 self.add("tabela-sem-rls", "alta", f"Tabela '{t}' criada sem ENABLE ROW LEVEL SECURITY", rel, n, tr,
@@ -363,8 +415,10 @@ def main():
         print("AVISO: não foi possível ler o histórico do git.", file=sys.stderr)
     v.achados.sort(key=lambda x: ORDEM[x["severidade"]])
     if o.json:
-        print(json.dumps(dict(arquivos_lidos=v.lidos, pulados=v.pulados, achados=v.achados), ensure_ascii=False, indent=1))
+        print(json.dumps(dict(tecnologias=v.stack, arquivos_lidos=v.lidos, pulados=v.pulados, achados=v.achados), ensure_ascii=False, indent=1))
     else:
+        if v.stack:
+            print("Tecnologias e referência a ler: " + "; ".join(f"{t} → {r}" for t, r in v.stack.items()) + "\n")
         for x in v.achados:
             loc = x["arquivo"] + (f":{x['linha']}" if x["linha"] else "")
             print(f"[{x['severidade'].upper()}] {x['titulo']} — {loc}  ({x['regra']})")

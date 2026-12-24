@@ -1,6 +1,6 @@
 ---
 name: guardiao
-description: Analista sênior de cibersegurança para apps, sites e programas, feitos com IA (vibe coding) ou não. Audita, corrige e acompanha a segurança de projetos com Supabase, Postgres, Vercel, Cloudflare, Firebase, Next.js, APIs e assistentes de IA - RLS, acesso a dados de outros usuários por link ou ID, chaves expostas, login, senhas e 2FA, injeção, rate limit, bots que queimam tokens, limites de registros no banco, DDoS, quedas e sobrecarga, webhooks, uploads, dependências, OAuth/JWT, nuvem, pentest autorizado, análise de logs, LGPD e PCI. Use sempre que o usuário disser "guardião", "rode a segurança", "meu app está seguro?", "posso publicar?", "proteja meu app", "vulnerabilidade", "fui hackeado", "vazou minha chave", "security audit", e também ao escolher banco, hospedagem ou autenticação, ou ao criar login, pagamento, upload, webhook, tabela com dados de usuários ou chat com IA, mesmo que ele não fale em segurança.
+description: Analista sênior de cibersegurança para apps, sites e programas, feitos com IA (vibe coding) ou não. Audita, corrige e acompanha a segurança de projetos com Supabase, Postgres, MySQL, MongoDB, Redis, Firebase e outros bancos; Vercel, Cloudflare, AWS, VPS, WordPress e servidores locais; APIs e assistentes de IA - RLS, acesso a dados de outros usuários por link ou ID, chaves expostas, login, senhas e 2FA, injeção, rate limit, bots que queimam tokens, limites de registros no banco, DDoS, quedas e sobrecarga, webhooks, uploads, dependências, OAuth/SSO/JWT, pentest autorizado, análise de logs, LGPD e PCI. Use sempre que o usuário disser "guardião", "rode a segurança", "meu app está seguro?", "posso publicar?", "proteja meu app", "fui hackeado", "vazou minha chave", "security audit", e também ao escolher banco, hospedagem ou autenticação, ou ao criar login, pagamento, upload, webhook, tabela com dados de usuários ou chat com IA, mesmo que ele não fale em segurança.
 ---
 
 # Guardião
@@ -41,9 +41,12 @@ Identifique a stack e leia as referências correspondentes:
 | Encontrou | Leia |
 |---|---|
 | Qualquer app com backend ou API | `references/codigo.md` |
-| Supabase, Postgres, Firebase ou outro banco | `references/banco.md` |
+| Supabase, Postgres, Firebase | `references/banco.md` |
+| MySQL, MariaDB, SQL Server, SQLite, D1, Turso, MongoDB, Redis, DynamoDB, Convex ou outro banco | `references/outros-bancos.md` |
+| REST, GraphQL, tRPC, gRPC, WebSocket, chaves de API, Express, FastAPI, Django, Laravel, Spring, .NET, n8n | `references/apis.md` |
 | Login, cadastro, senha, painel admin | `references/autenticacao.md` |
-| Vercel, Cloudflare, Netlify, Next.js, Docker, VPS, app mobile | `references/plataformas.md` |
+| Vercel, Cloudflare, Next.js, Lovable, AWS, Azure, GCP, app mobile | `references/plataformas.md` |
+| Netlify, Railway, Render, Fly, Hostinger, WordPress, VPS, Docker, Kubernetes, servidor local, Windows/IIS/AD | `references/servidores.md` |
 | APIs públicas, cadastro, qualquer recurso pago por uso | `references/abuso-limites.md` |
 | Chat, assistente, agente ou chamada a modelo de IA | `references/ia.md` |
 | App em produção ou prestes a ir; medo de queda ou lentidão | `references/disponibilidade.md`, `references/incidentes-monitoramento.md` |
@@ -52,16 +55,18 @@ Identifique a stack e leia as referências correspondentes:
 
 Liste: dados que doem se vazarem, papéis (visitante, usuário, admin, outra empresa), **todas** as entradas (rotas, server actions, edge functions, RPCs, webhooks, jobs, storage, realtime) e tudo que custa dinheiro por chamada. Essa lista é o que impede de esquecer uma rota; compare com ela no final.
 
+Tecnologia que não está em nenhuma referência: aplique as mesmas seis perguntas do passo 3, use os princípios da referência mais próxima e consulte a documentação oficial. Diga ao usuário que ela foi analisada por princípios gerais.
+
 ### 2. Rodar as ferramentas
 
-`$G` é a pasta desta skill. As ferramentas só leem.
+`$G` é a pasta desta skill. As ferramentas só leem. A varredura também lista as tecnologias detectadas e a referência de cada uma; use isso para completar o mapa.
 
 ```bash
 python3 "$G/scripts/varredura.py" . --historico
 npm audit --omit=dev      # ou pnpm/yarn/bun audit, pip-audit
 ```
 
-Se estiverem instalados, use também `gitleaks`, `osv-scanner` e `semgrep --config auto`; podem ser instalados se o usuário concordar. Com Supabase, rode `assets/auditoria.sql` no banco real (SQL Editor, `psql` ou MCP) e os Advisors (`supabase db advisors` ou MCP `get_advisors`): as migrations podem não refletir o que está no ar. Se não houver acesso ao banco, entregue o arquivo ao usuário para rodar e marque o banco como **não verificado**.
+Se estiverem instalados, use também `gitleaks`, `osv-scanner` e `semgrep --config auto`; podem ser instalados se o usuário concordar. Com Supabase, rode `assets/auditoria.sql` no banco real (SQL Editor, `psql` ou MCP) e os Advisors (`supabase db advisors` ou MCP `get_advisors`): as migrations podem não refletir o que está no ar. Para MySQL/MariaDB e SQL Server, use `assets/auditoria-mysql.sql` ou `assets/auditoria-sqlserver.sql`. Se não houver acesso ao banco, entregue o arquivo ao usuário para rodar e marque o banco como **não verificado**.
 
 Com site publicado do próprio usuário: `python3 "$G/scripts/verificar_url.py" https://... --autorizado`.
 
@@ -99,7 +104,7 @@ Do mais grave para o menos grave, na causa e no padrão do projeto. Prefira uma 
 - Ligar RLS sem policy derruba telas. Antes, encontre quem usa a tabela e escreva as policies junto.
 - Não troque de framework, não atualize versão principal e não refatore o que não é segurança sem combinar.
 - Chave que já vazou: tirar do código não resolve. Ela precisa ser **revogada e trocada** pelo usuário no provedor; dê o caminho.
-- `assets/limites.sql` e `assets/guarda-ia.ts` são modelos testados: adapte nomes e números ao projeto e explique os números escolhidos.
+- `assets/limites.sql` (e as versões `limites-*` para MySQL, SQL Server, SQLite/D1, MongoDB e Redis) e `assets/guarda-ia.ts` são modelos testados: adapte nomes e números ao projeto e explique os números escolhidos.
 - Senha forte e 2FA: configure o que está no código e recomende 2FA; exija-a para admins, com caminho de recuperação para ninguém ficar trancado fora.
 
 ### 6. Provar
