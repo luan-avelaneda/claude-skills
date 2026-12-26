@@ -56,6 +56,7 @@ Identifique a stack e leia as referências correspondentes:
 | Dados pessoais, venda a consumidor, menores, usuários de outros países, setor regulado | `references/leis.md` |
 | Cartão, exigência de cliente ou auditoria, relatório para liderança | `references/governanca.md` |
 | Vai provar falhas com o app rodando | `references/testes-praticos.md` |
+| Conferir se achou tudo: cobertura contra OWASP (Web/API), MASVS e padrões abertos | `references/cobertura-padroes.md` |
 
 Liste: dados que doem se vazarem, papéis (visitante, usuário, admin, outra empresa), **todas** as entradas (rotas, server actions, edge functions, RPCs, webhooks, jobs, storage, realtime) e tudo que custa dinheiro por chamada. Essa lista é o que impede de esquecer uma rota; compare com ela no final.
 
