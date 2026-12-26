@@ -304,6 +304,19 @@ class T(unittest.TestCase):
             r = subprocess.run([sys.executable, f"{d}/.guardiao/varredura.py", d, "--json"], capture_output=True, text=True)
             self.assertEqual([a for a in json.loads(r.stdout)["achados"] if "varredura" in a["arquivo"]], [])
 
+    def test_nada_e_gravado_na_skill(self):
+        skill = os.path.realpath(os.path.join(S, ".."))
+        fotografia = lambda: {os.path.join(p, f): os.path.getmtime(os.path.join(p, f))
+                              for p, _, fs in os.walk(skill) if "__pycache__" not in p for f in fs}
+        antes = fotografia()
+        with tempfile.TemporaryDirectory() as d:
+            escrever(d, VULNERAVEL)
+            for alvo in (os.path.join(skill, "b.json"), os.path.join(S, "b.json"), os.path.join(skill, "references", "b.json")):
+                r = subprocess.run([sys.executable, f"{S}/varredura.py", d, "--gravar-baseline", alvo], capture_output=True, text=True)
+                self.assertNotEqual(r.returncode, 0); self.assertIn("não guarda análise", r.stderr)
+            varrer(d)
+        self.assertEqual(fotografia(), antes)
+
     def test_email_dns(self):
         sys.path.insert(0, S)
         import verificar_url as v

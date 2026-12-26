@@ -1,6 +1,30 @@
 # Do zero ao pronto: segurança em cada etapa
 
-Serve para app web, mobile, API ou loja. Descubra em que etapa o projeto está, feche o que falta das anteriores e só então avance. Cada etapa tem uma **porta**: sem a prova, não passa. Pequeno projeto pessoal pode dispensar itens, com o motivo dito; login, dado de outra pessoa e dinheiro não dispensam.
+Serve para app web, mobile, API ou loja, **começando agora ou já no ar**, e para revisar uma alteração isolada.
+
+## Por onde entrar
+| Situação | Como usar as etapas |
+|---|---|
+| **App começando** | Da etapa 0 em diante. Feche a porta de cada uma antes de avançar, e já construa protegido |
+| **App pela metade** | Confira no código as portas das etapas que já passaram, corrija o que ficou para trás e siga dali |
+| **App pronto ou no ar** | Não refaça o caminho. Rode a auditoria completa da SKILL e use **todas** as portas de 0 a 8 como checklist: passou (com a prova), não passou ou não verificado. Conserte por risco, não pela ordem das etapas: vazamento e dinheiro primeiro. Mudança em app no ar precisa de caminho de volta e do sim do dono |
+| **Só uma alteração** | "Revisar uma alteração", abaixo |
+
+App pronto não ganha crédito por estar funcionando: porta sem prova é "não verificado". Nem começa devendo tudo: etapa que não se aplica, diga o motivo e siga.
+
+## Revisar uma alteração
+Quando a pessoa pedir ("revise o que mudei"), sem refazer a auditoria inteira:
+1. Veja o que mudou: `git diff`, ou desde a branch principal. Sem git, pergunte quais arquivos.
+2. Rode `python3 "$G/scripts/varredura.py" . --diff` (aceita um ponto de partida, como `--diff origin/main`).
+3. Leia a mudança **e quem ela toca**: quem chama a função, a policy da tabela, a tela que mostra o dado. Tirar uma checagem é tão perigoso quanto criar uma rota aberta.
+4. Reabra só as portas afetadas. Tabela nova → 3; rota nova → 4; preço, cupom ou webhook → 5; coleta de dado novo → 0 e textos legais.
+5. Mexeu em login, permissão, banco ou configuração geral? O `--diff` não vê o projeto inteiro: rode a varredura completa.
+6. Responda curto: pode subir, ou o que corrigir antes, e o que não foi verificado.
+
+Só acontece quando a pessoa chama, ou se ela instalar a varredura no commit e no CI do projeto dela (`integracoes.md`).
+
+## As etapas
+Cada etapa tem uma **porta**: sem a prova, não passa. Pequeno projeto pessoal pode dispensar itens, com o motivo dito; login, dado de outra pessoa e dinheiro não dispensam.
 
 | Etapa | O que fazer | Leia | Porta: só avance com |
 |---|---|---|---|
@@ -25,5 +49,7 @@ Publique `/.well-known/security.txt` com um e-mail que alguém lê e data de val
 - **A cada 3 meses:** restaurar um backup de verdade, revisar baseline e chaves antigas, ensaiar "a chave vazou".
 - **Todo ano ou em mudança grande:** auditoria completa e revisão dos textos. Com dado de saúde, financeiro ou de criança, pentest de um profissional.
 
-## Continuar em outra conversa
-Ofereça gravar no projeto um `docs/SEGURANCA.md` com etapa atual, portas passadas com a prova, decisões e o que não foi verificado. **Não** liste falha aberta em repositório público. Na conversa seguinte, leia o arquivo, mas reconfira no código: ele diz o que era verdade no dia.
+## Onde fica o resultado
+**Nada fica na skill.** Ela é pública e usada por pessoas, apps e conversas diferentes: não guarda análise, nome de app, histórico nem preferência, e não lembra da última vez. O resultado sai no chat e termina ali.
+
+Se a pessoa **quiser** guardar, é no repositório **dela** e só depois do sim: um `docs/SEGURANCA.md` com etapa atual, portas passadas com a prova, decisões e o que não foi verificado. **Não** liste falha aberta em repositório público. Se ela não quiser, não insista. Se o arquivo já existir no projeto, leia-o, mas reconfira no código: ele diz o que era verdade no dia.

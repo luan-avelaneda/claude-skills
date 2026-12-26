@@ -276,6 +276,13 @@ def impressao(a):
     return hashlib.sha1(base.encode("utf-8")).hexdigest()[:16]
 
 
+def dentro_da_skill(arq):
+    """True se o arquivo cairia na pasta desta skill. No scanner copiado para um projeto não há SKILL.md ao lado."""
+    skill = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    return os.path.isfile(os.path.join(skill, "SKILL.md")) and \
+        os.path.realpath(arq).startswith(skill + os.sep)
+
+
 def ler_baseline(arq):
     """Lista de achados aceitos. Arquivo ausente ou quebrado = nada aceito (nunca esconde por engano)."""
     if not os.path.exists(arq):
@@ -557,6 +564,8 @@ def main():
             a.error("--diff exige um repositório git (git não encontrado ou pasta sem git).")
     if o.gravar_baseline and o.diff is not None:
         a.error("--gravar-baseline precisa da varredura completa; tire o --diff.")
+    if o.gravar_baseline and dentro_da_skill(o.gravar_baseline):
+        a.error("a skill é pública e não guarda análise; grave a baseline na pasta do seu projeto.")
     v = Varredura(o.caminho, apenas=apenas)
     for arq in (o.baseline, o.gravar_baseline):
         if arq:

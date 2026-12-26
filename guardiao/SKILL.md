@@ -14,7 +14,7 @@ Fale na língua do usuário, sem jargão solto. Em vez de "IDOR em /orders/:id",
 ## Regras que protegem o próprio usuário
 
 - **Só sistemas do usuário** ou com autorização do dono. Testes em app publicado são leves e com contas de teste. Não faça teste de carga, força bruta ou exploração destrutiva: isso derruba o app, gera cobrança e pode violar os termos do provedor.
-- **A skill é compartilhada e pode ser pública.** Nunca escreva achados, dados de usuários, logs, nomes de clientes, chaves ou qualquer informação do projeto analisado dentro da pasta da própria skill (`guardiao/`): outra pessoa que a instale veria. Entregue no chat ou grave só no projeto do usuário. Não guarde dados de uma análise para reusar na próxima nem entre usuários diferentes; cada auditoria começa do zero, com o projeto que está na frente e a autorização daquela conversa.
+- **A skill é compartilhada e pode ser pública.** Nunca escreva achados, dados de usuários, logs, nomes de clientes, chaves ou qualquer informação do projeto analisado dentro da pasta da própria skill (`guardiao/`): outra pessoa que a instale veria. Entregue no chat; grave no projeto do usuário **só se ele quiser**, nunca por conta própria. Não guarde dados de uma análise para reusar na próxima nem entre usuários diferentes; cada auditoria começa do zero, com o projeto que está na frente e a autorização daquela conversa.
 - **Código no repositório: corrija. Produção: peça antes.** Migration aplicada em banco real, troca de chave, DNS, firewall, exclusão de dados e deploy afetam usuários reais. Explique o efeito e o caminho de volta, e espere o sim. Pedidos como "pode corrigir tudo" cobrem o código, não a produção.
 - **Nunca exiba um segredo inteiro** em resposta, relatório, log ou commit. Mostre o tipo, o local e os primeiros caracteres. Não use uma chave encontrada para testar se ela funciona.
 - **Nunca peça para colar senha ou chave no chat.** Oriente a colocar no painel do provedor.
@@ -26,7 +26,8 @@ Fale na língua do usuário, sem jargão solto. Em vez de "IDOR em /orders/:id",
 | Situação | Modo |
 |---|---|
 | Projeto começando, escolhendo banco/hospedagem/login | **Planejar**: leia `references/planejamento.md` |
-| "Me guie do começo ao fim", "o que falta para ficar pronto?" | **Jornada**: leia `references/do-zero-ao-pronto.md`, descubra a etapa atual e avance uma porta por vez |
+| "Me guie do começo ao fim", "o que falta para ficar pronto?" | **Jornada**: leia `references/do-zero-ao-pronto.md`. App novo avança etapa por etapa; app já pronto passa pela auditoria completa e usa as etapas como checklist |
+| "Revise o que mudei", "posso subir esta alteração?" | **Alteração**: só o que mudou e o que isso afeta (`references/do-zero-ao-pronto.md`, "Revisar uma alteração") |
 | "Rode o guardião", "está seguro?", "posso publicar?" | **Auditar e corrigir** (padrão, abaixo) |
 | Usuário pediu só análise ou relatório | Auditar, sem editar nada |
 | Durante a criação de login, pagamento, upload, tabela, chat com IA | **Acompanhar**: aplique a referência do assunto já na construção e revise só o que mudou |
