@@ -10,6 +10,16 @@ Alvo e ambiente, contas de teste (duas do mesmo papel, uma admin, duas empresas 
 - **DAST (rodando):** `testar_acesso.py`, `verificar_url.py`; OWASP ZAP em modo baseline (passivo) no ambiente de teste. Scan ativo grava lixo, dispara e-mails e pode derrubar o app: só em ambiente descartável.
 - **IAST/instrumentação:** testes automatizados com log de consultas e chamadas externas ligado, observando o que cada requisição provoca. Agente comercial de IAST raramente compensa em app pequeno.
 
+## Superfícies visíveis ao usuário (só aparecem usando o app, não no código)
+A revisão de código não vê o que o usuário vê na tela. Abra o app e **percorra os fluxos** com olho de atacante; cada item abaixo já virou achado real:
+- **Login social:** que domínio aparece na tela de consentimento ("Prosseguir para…")? Subdomínio do provedor (`<projeto>.supabase.co`) entrega provedor + projeto e reduz confiança — domínio próprio de Auth (`autenticacao.md`).
+- **E-mails que o app manda** (confirmação, recuperação, convite, troca): remetente é domínio próprio com SPF/DKIM/DMARC, ou cai no spam/parece golpe? O link de confirmação é **GET que confirma sozinho** (leitor/antivírus de e-mail "clica")? Vaza token no `Referer` ao sair da página?
+- **URLs e páginas intermediárias** (callbacks, confirmações, compartilhamentos): token ou id sequencial na URL? Página pública sem `noindex`? Mensagem de erro detalhada (stack, versão, caminho) para o usuário?
+- **Bundle e HTML servidos:** comentários reveladores, sourcemaps em produção, variáveis `NEXT_PUBLIC_`/`VITE_` que não deviam ser públicas, chave de mapa/analytics sem restrição de domínio.
+- **Metadados e cabeçalhos de resposta:** `Server`, `X-Powered-By`, versões; cabeçalhos de segurança ausentes (`plataformas.md`).
+
+Pense em **probabilidades, não só certezas**: liste o que *poderia* vazar ou enganar em cada superfície, marque como baixo/confirmar e explique o risco (confiança, recon, phishing), mesmo quando não é acesso indevido a dado.
+
 ## Provar controle de acesso
 `scripts/testar_acesso.py` repete cada requisição como visitante, usuário A e B e compara com o esperado. Monte os casos com a lista de entradas da auditoria; inclua ler, alterar, apagar, exportar e arquivo. Os tokens vêm de variáveis de ambiente. Algumas APIs respondem 200 com lista vazia para quem não pode: nesse caso, teste pelo conteúdo no próprio projeto. O mesmo arquivo serve de regressão no CI.
 

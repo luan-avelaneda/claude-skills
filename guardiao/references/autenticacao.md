@@ -44,6 +44,7 @@ Teste com o papel `authenticated`: se der `permission denied` em `auth.mfa_facto
 - **Vincular contas:** só una login social a uma conta existente se o e-mail vier verificado pelo provedor; senão cria-se a conta da vítima antes dela.
 - **SSO corporativo (SAML/OIDC):** identifique a pessoa por `iss` + `sub`, não só e-mail; cada empresa só autentica os próprios domínios; valide assinatura, audiência e reuso da asserção; teste o desligamento (SCIM ou sessão curta). MFA do provedor só conta se a política dele exigir.
 - Peça os menores escopos e guarde tokens de terceiros criptografados no servidor.
+- **Domínio na tela de consentimento:** com Auth de terceiro (Supabase, Auth0, Clerk…) sem domínio próprio, o login social mostra ao usuário o subdomínio do provedor (ex.: `<projeto>.supabase.co`, "Prosseguir para…"). Não é vazamento de segredo — essa URL já é pública (`banco.md`) e não dá acesso ao banco —, mas reduz a confiança e entrega de graça o provedor e o identificador do projeto (recon e base para phishing com uma tela parecida). Baixo: configure **domínio próprio de Auth** (CNAME, ex.: `auth.seuapp.com`) e a tela de consentimento do provedor OAuth (Google/Apple) com o nome e o logo do app. Só se vê **usando** o login — ver `testes-praticos.md`, "Superfícies visíveis ao usuário".
 
 ## Contra robôs e invasão de conta
 - Captcha (Turnstile/hCaptcha) em cadastro, login e recuperação, **ativado no Supabase Auth**, porque o endpoint de login é público e o captcha só na sua tela é ignorado.
