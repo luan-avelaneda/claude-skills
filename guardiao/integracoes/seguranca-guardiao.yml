@@ -1,0 +1,22 @@
+# Guardião no CI (GitHub Actions). Copie para .github/workflows/ do seu projeto.
+# Pré-requisito: o scanner vendorizado em .guardiao/varredura.py (ver references/integracoes.md).
+# Bloqueia só em "critica" por padrão (sobe para "alta" quando o projeto estiver limpo).
+name: seguranca-guardiao
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  guardiao:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # histórico completo: permite --historico (segredos em commits antigos)
+      - name: Varredura estática (guardião)
+        run: |
+          python3 .guardiao/varredura.py . \
+            --baseline .guardiao/baseline.json \
+            --falhar-em critica

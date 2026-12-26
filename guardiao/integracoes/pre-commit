@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Hook de pre-commit do guardião: varre SÓ o que você está commitando (rápido).
+# Instale: copie para .git/hooks/pre-commit e dê permissão (chmod +x).
+# Ou com o framework pre-commit: ver references/integracoes.md.
+# Pré-requisito: o scanner em .guardiao/varredura.py.
+set -euo pipefail
+
+if [ ! -f .guardiao/varredura.py ]; then
+  echo "guardião: .guardiao/varredura.py não encontrado; pulei a varredura." >&2
+  exit 0
+fi
+
+# --diff sem REF usa staged + não-staged + novos. Bloqueia em crítica; o resto é aviso.
+python3 .guardiao/varredura.py . \
+  --diff \
+  --baseline .guardiao/baseline.json \
+  --falhar-em critica || {
+    echo "guardião: achado CRÍTICO no que você vai commitar. Corrija ou, se for falso positivo," >&2
+    echo "registre no baseline: python3 .guardiao/varredura.py . --gravar-baseline .guardiao/baseline.json" >&2
+    exit 1
+  }

@@ -8,7 +8,9 @@ Uso: python3 verificar_url.py https://meuapp.com --autorizado
 import argparse
 import os
 import re
+import shutil
 import ssl
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -41,6 +43,37 @@ def pegar(url, seguir=True, cab=None):
         r = e
     corpo = r.read(TETO).decode("utf-8", "replace")
     return r.status if hasattr(r, "status") else r.code, r.headers, corpo, r.geturl() if hasattr(r, "geturl") else url
+
+
+def txt_dns(nome):
+    """Registros TXT de um nome, via nslookup/dig se existir. Best-effort: nunca levanta erro."""
+    exe = shutil.which("dig") or shutil.which("nslookup")
+    if not exe:
+        return None  # sem resolvedor: não dá para afirmar nada
+    cmd = ([exe, "+short", "TXT", nome] if exe.endswith("dig") else [exe, "-type=TXT", nome])
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=8)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    txts = re.findall(r'"([^"]*)"', r.stdout)
+    return txts if txts else [l for l in r.stdout.splitlines() if "=spf1" in l or "DMARC" in l]
+
+
+def checar_email(host, add):
+    """Dica de autenticação de e-mail do domínio (SPF/DMARC). Best-effort e aproximado."""
+    partes = host.split(".")
+    dominio = ".".join(partes[-2:]) if len(partes) >= 2 else host
+    spf = txt_dns(dominio)
+    if spf is None:
+        return  # sem resolvedor DNS aqui: confira à mão no domínio que envia e-mail
+    if not any("v=spf1" in t for t in spf):
+        add("CONFIRMAR", f"Sem SPF em {dominio}: facilita falsificar e-mail seu (confirme no domínio que envia)")
+    dmarc = txt_dns("_dmarc." + dominio) or []
+    pol = next((t for t in dmarc if "v=DMARC1" in t), "")
+    if not pol:
+        add("CONFIRMAR", f"Sem DMARC em {dominio}: sem política contra falsificação de e-mail")
+    elif re.search(r"p=none", pol):
+        add("BAIXA", f"DMARC em {dominio} com p=none (só monitora, não bloqueia falsificação)")
 
 
 def main():
@@ -138,6 +171,9 @@ def main():
             add("ALTA" if grave else "MEDIA", "CORS aceita qualquer origem" + (" com credenciais" if grave else ""))
     except OSError:
         pass
+
+    if not local and fu.hostname:
+        checar_email(fu.hostname, add)
 
     peso = ["CRITICA", "ALTA", "MEDIA", "BAIXA", "CONFIRMAR"]
     for s, m in sorted(achados, key=lambda x: peso.index(x[0])):

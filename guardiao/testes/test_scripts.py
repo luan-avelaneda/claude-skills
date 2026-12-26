@@ -218,5 +218,48 @@ class T(unittest.TestCase):
             self.assertIn("16 de 16", linha); self.assertNotIn("segredo", linha)
             self.assertIn("Nenhum dos padrões", r(f"{d}/n.log"))
 
+    def test_ssrf_e_redirect(self):
+        with tempfile.TemporaryDirectory() as d:
+            escrever(d, {"package.json": "{}",
+                "app/api/x/route.ts": "export async function GET(req){\n"
+                    "  const a = await fetch(`${req.query.url}/x`)\n"           # SSRF (host do usuário)
+                    "  const b = await axios.get(req.body.target)\n"            # SSRF
+                    "  return res.redirect(req.query.next)\n"                   # open redirect
+                    "}\n"
+                    "const ok = await fetch(`https://api.exemplo.com/${id}`)\n"})  # host fixo: NÃO alarma
+            j, _ = varrer(d)
+            regras = [a["regra"] for a in j["achados"]]
+            self.assertEqual(regras.count("ssrf"), 2, regras)
+            self.assertIn("redirect-aberto", regras)
+
+    def test_diff_so_arquivos_mudados(self):
+        with tempfile.TemporaryDirectory() as d:
+            escrever(d, {"package.json": "{}", "a.ts": "const r = await fetch(`${req.query.url}`)\n"})  # SSRF no commit
+            git(d, "init"); git(d, "add", "-A"); git(d, "commit", "-m", "x")
+            escrever(d, {"b.ts": "export const GET = (req) => res.redirect(req.query.next)\n"})  # novo
+            j, _ = varrer(d, "--diff")
+            arqs = {a["arquivo"] for a in j["achados"]}
+            regras = {a["regra"] for a in j["achados"]}
+            self.assertIn("b.ts", arqs)
+            self.assertNotIn("a.ts", arqs)          # inalterado: fora do diff
+            self.assertIn("redirect-aberto", regras)
+            self.assertNotIn("ssrf", regras)
+
+    def test_baseline_suprime_so_o_conhecido(self):
+        # baseline FORA da pasta varrida, para o próprio JSON não ser varrido
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as bd:
+            escrever(d, {"package.json": "{}", "a.ts": "const r = await fetch(`${req.query.url}`)\n"})
+            bl = os.path.join(bd, "bl.json")
+            subprocess.run([sys.executable, f"{S}/varredura.py", d, "--gravar-baseline", bl],
+                           capture_output=True, text=True, check=True)
+            self.assertTrue(os.path.exists(bl))
+            j, _ = varrer(d, "--baseline", bl)
+            self.assertEqual([a for a in j["achados"] if a["regra"] == "ssrf"], [])  # conhecido some
+            self.assertGreaterEqual(j.get("ignorados_baseline", 0), 1)
+            escrever(d, {"b.ts": "export const GET = (req) => res.redirect(req.query.next)\n"})  # novo
+            regras = {a["regra"] for a in varrer(d, "--baseline", bl)[0]["achados"]}
+            self.assertIn("redirect-aberto", regras)  # novo aparece
+            self.assertNotIn("ssrf", regras)           # conhecido continua suprimido
+
 
 unittest.main()

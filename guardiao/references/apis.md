@@ -1,6 +1,6 @@
 # APIs
 
-Índice: 1 Inventário · 2 Base de toda rota · 3 Chaves de API · 4 GraphQL · 5 tRPC, gRPC, WebSocket · 6 Consumir APIs · 7 Frameworks · 8 Gateways e automação
+Índice: 1 Inventário · 2 Base de toda rota · 3 Chaves de API · 4 GraphQL · 5 tRPC, gRPC, WebSocket · 6 Consumir APIs · 7 Abuso de fluxo de negócio · 8 Frameworks · 9 Gateways e automação
 
 Referência: OWASP API Security Top 10 (2023). Acesso a dado alheio, SSRF, webhook e CORS estão em `codigo.md`.
 
@@ -31,7 +31,13 @@ Aleatória de 32 bytes, com prefixo (`meuapp_live_`), mostrada uma vez, guardada
 ## 6. Consumir APIs de terceiros
 Chave só no servidor, por ambiente, menor escopo. Resposta de fora também é entrada: valide. Tempo limite, tentativas limitadas, tamanho máximo. Um proxy `/api/proxy?url=` ou `/api/openai/*` sem login é a sua chave aberta ao público.
 
-## 7. Frameworks
+## 7. Abuso de fluxo de negócio (API6:2023)
+Diferente de limite por IP (`abuso-limites.md`): aqui o atacante usa a função **como ela foi feita**, só rápido demais ou em escala, e causa dano de negócio. Pense no fluxo, não só na rota.
+- Exemplos: comprar todo o estoque de um lançamento para revender, criar contas em massa para pegar bônus de boas-vindas, resgatar o mesmo cupom em corrida, inflar avaliações/votos, reservar e não pagar.
+- Defesas: limite por **ação de negócio** (não só por IP) e por conta; exigir confirmação/CAPTCHA no ponto sensível; atraso ou fila; detecção de padrão (muitas compras iguais, contas novas idênticas); regra do lado do servidor (um cupom por pessoa, de verdade, no banco); revisão manual acima de um volume.
+- Teste: 10 chamadas paralelas ao mesmo resgate de teste e conte os sucessos (`testes-praticos.md`, corrida); crie N contas e veja se o bônus sai N vezes.
+
+## 8. Frameworks
 | Framework | Conferir |
 |---|---|
 | Express/Fastify/Hono/Nest | `helmet`, `express.json({ limit })`, `trust proxy` exato (errado = IP forjável), tratador de erro sem stack; Nest: `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true })` e guard global |
@@ -43,7 +49,7 @@ Chave só no servidor, por ambiente, menor escopo. Resposta de fora também é e
 | ASP.NET | política de fallback exigindo login, `[Authorize]`, antiforgery, página de exceção só em desenvolvimento |
 | Go | `ReadHeaderTimeout` e demais tempos, `http.MaxBytesReader`, `html/template` |
 
-## 8. Gateways e automação
+## 9. Gateways e automação
 - API Gateway (AWS, Azure APIM, Kong, Cloudflare API Shield): autenticação, cota e esquema na entrada, mas o serviço atrás continua autorizando e não pode ser alcançado por fora.
 - **n8n, Make, Zapier:** webhook com autenticação, credenciais com menor escopo. n8n próprio: teve falhas críticas de invasão sem login em 2026; mantenha na última versão, painel atrás de VPN/Access e só webhooks expostos.
 - **MCP e ferramentas de agente:** autenticar, menor escopo, tratar retorno como dado não confiável (`ia.md`).

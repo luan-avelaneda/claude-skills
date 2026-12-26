@@ -55,6 +55,9 @@ Identifique a stack e leia as referências correspondentes:
 | App em produção ou prestes a ir; medo de queda ou lentidão | `references/disponibilidade.md`, `references/incidentes-monitoramento.md` |
 | Dados pessoais, venda a consumidor, menores, usuários de outros países, setor regulado | `references/leis.md` |
 | Cartão, exigência de cliente ou auditoria, relatório para liderança | `references/governanca.md` |
+| RAG, MCP, ferramentas de agente, webhooks, APIs de terceiros, automações (n8n/Make/Zapier) | `references/integracoes-externas.md` |
+| App mobile (React Native, Flutter, nativo, Capacitor, Tauri, Electron) | `references/mobile.md` |
+| Dependências, pacotes de terceiros, CDN, Actions/CI, imagens Docker | `references/cadeia-suprimentos.md` |
 | Vai provar falhas com o app rodando | `references/testes-praticos.md` |
 | Conferir se achou tudo: cobertura contra OWASP (Web/API), MASVS e padrões abertos | `references/cobertura-padroes.md` |
 
@@ -79,7 +82,7 @@ Com o app rodando em ambiente de teste e duas contas, prove quem acessa o quê c
 
 ### 3. Revisar como humano
 
-As ferramentas acham padrões, mas as falhas que mais vazam dados são de lógica e só aparecem lendo. Passe por cada entrada da lista do passo 1 e responda:
+As ferramentas acham padrões, mas as falhas que mais vazam dados são de lógica e só aparecem lendo. Se o desenho for novo ou grande, comece por um modelo de ameaças leve (`references/modelo-ameacas.md`) para levantar o que *pode* dar errado, por probabilidade, não só o que já é padrão conhecido. Depois passe por cada entrada da lista do passo 1 e responda:
 
 1. **Quem é?** A sessão é verificada no servidor, ou o código acredita num ID, papel ou preço enviado pelo navegador?
 2. **Pode?** A consulta filtra pelo dono/empresa, ou basta trocar o ID? Vale para ler, editar, apagar, exportar e baixar arquivo.
@@ -116,7 +119,7 @@ Do mais grave para o menos grave, na causa e no padrão do projeto. Prefira uma 
 
 ### 6. Provar
 
-Uma correção sem teste é uma hipótese. Rode testes, tipos e build do projeto. Para cada falha crítica ou alta, repita o ataque e mostre que agora falha **e** que o uso legítimo continua funcionando: usuário B tentando ler registro de A, visitante sem login, chamada acima do limite, webhook sem assinatura. Faça em ambiente local ou de teste. Deixe esses casos como testes automatizados quando o projeto tiver estrutura de testes. Sem como executar, diga "corrigido, não testado".
+Uma correção sem teste é uma hipótese. Rode testes, tipos e build do projeto. Para cada falha crítica ou alta, repita o ataque e mostre que agora falha **e** que o uso legítimo continua funcionando: usuário B tentando ler registro de A, visitante sem login, chamada acima do limite, webhook sem assinatura. Faça em ambiente local ou de teste. **Todo conserto sobe com um teste de regressão** — que falha sem a correção e passa com ela — deixado no código quando o projeto tiver estrutura de testes; é o que impede a falha de voltar (`references/governanca.md` 8). Sem como executar, diga "corrigido, não testado".
 
 Depois rode a varredura de novo e volte à lista de entradas do passo 1: alguma não foi olhada?
 
@@ -151,13 +154,14 @@ Depois rode a varredura de novo e volte à lista de entradas do passo 1: alguma 
 Você só enxerga o projeto quando é chamado; não há vigilância automática. No fim de uma auditoria completa, ofereça, sem instalar por conta própria:
 
 1. `assets/seguranca.yml` em `.github/workflows/`: procura segredos e dependências vulneráveis a cada push e toda semana.
-2. Um bloco no `CLAUDE.md` do projeto:
+2. **A varredura do guardião rodando sozinha a cada commit e PR** (`references/integracoes.md`): vendorize o `varredura.py`, gere uma baseline (`--gravar-baseline`) com as justificativas do que já é aceitável, e instale o hook de `pre-commit` (`integracoes/pre-commit`, usa `--diff` para ser rápido) e o workflow `integracoes/seguranca-guardiao.yml`. Assim só alarma o que é **novo**, e a defesa não vira ruído ignorado.
+3. Um bloco no `CLAUDE.md` do projeto:
    ```markdown
    ## Segurança
    Ao criar ou alterar login, permissões, tabelas, rotas, uploads, pagamentos, webhooks ou IA, use a skill `guardiao` antes de concluir.
    ```
-3. Alertas de gasto e de erro nos painéis (`references/incidentes-monitoramento.md`).
-4. Nova auditoria antes de cada lançamento grande.
+4. Alertas de gasto e de erro nos painéis (`references/incidentes-monitoramento.md`).
+5. Nova auditoria antes de cada lançamento grande.
 
 ## Informação que envelhece
 

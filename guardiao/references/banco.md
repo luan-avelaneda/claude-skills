@@ -76,6 +76,31 @@ rollback;
 ```
 Repita com `anon`. Rodar como `postgres` ou no SQL Editor não testa nada, porque ignora a RLS.
 
+**Postura (rode no SQL Editor, SÓ LEITURA): a configuração viva que o scanner não vê.** Repita a cada deploy que mexe em banco:
+```sql
+-- 1) Tabelas expostas (anon/authenticated com GRANT) e SEM RLS forçada: o buraco mais comum.
+select t.relname,
+       bool_or(has_table_privilege('anon', t.oid, 'SELECT') or
+               has_table_privilege('authenticated', t.oid, 'SELECT')) as exposta,
+       t.relrowsecurity as rls, t.relforcerowsecurity as rls_forcada
+from pg_class t join pg_namespace n on n.oid=t.relnamespace
+where n.nspname='public' and t.relkind='r'
+group by t.relname, t.relrowsecurity, t.relforcerowsecurity
+having bool_or(has_table_privilege('anon',t.oid,'SELECT') or has_table_privilege('authenticated',t.oid,'SELECT'))
+   and not t.relrowsecurity
+order by 1;
+-- 2) Policies permissivas (liberadas a todos): confira se o dado é mesmo público.
+select schemaname, tablename, policyname, cmd, qual, with_check
+from pg_policies where schemaname='public' and (qual='true' or with_check='true');
+-- 3) Funções SECURITY DEFINER sem search_path fixo (sequestro de nome com privilégio).
+select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+where n.nspname='public' and p.prosecdef
+  and not exists (select 1 from unnest(coalesce(p.proconfig,'{}')) c where c like 'search_path=%');
+-- 4) Buckets de storage públicos.
+select id, name, public from storage.buckets where public;
+```
+Tabela sem RLS na lista 1, policy `true` na 2, função na 3 ou bucket `public` na 4 pedem conserto ou justificativa.
+
 ## 10. Postgres sem Supabase
 Papel do app sem superusuário e diferente do papel de migrations; banco sem IP público ou com lista de IPs; TLS com verificação; pool e `statement_timeout`; backup com restauração já testada. Papel dono da tabela ignora RLS, salvo `force row level security`.
 

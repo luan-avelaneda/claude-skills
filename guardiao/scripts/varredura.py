@@ -3,6 +3,12 @@
 
 Uso:
   python3 varredura.py CAMINHO [--json] [--historico] [--falhar-em critica|alta|media]
+                        [--diff [REF]] [--baseline ARQ] [--gravar-baseline ARQ]
+
+  --diff            varre só os arquivos mudados (rápido, para pre-commit/CI). Sem REF, usa
+                    o que mudou no diretório; com REF (ex.: origin/main), desde aquele ponto.
+  --baseline ARQ    ignora os achados já registrados (confirmados aceitáveis) no JSON.
+  --gravar-baseline grava os achados atuais como baseline e sai (edite as justificativas).
 
 O resultado são INDÍCIOS: cada item precisa ser confirmado lendo o código.
 Ausência de achados não significa ausência de falhas (autorização, regra de
@@ -10,6 +16,7 @@ negócio e configuração de painel não aparecem aqui). Segredos saem mascarado
 """
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -125,6 +132,12 @@ R = [
      r"\bprivileged\s*:\s*true|/var/run/docker\.sock", (".yml", ".yaml"), "Invadir o contêiner equivale a invadir a máquina."),
     ("actions-prt", "alta", "Workflow com pull_request_target", r"\bpull_request_target\b", (".yml", ".yaml"),
      "Código de terceiros pode rodar com acesso aos seus segredos."),
+    ("ssrf", "confirmar", "Requisição a URL que pode vir do usuário (SSRF)",
+     r"""(?i)\b(?:fetch|axios(?:\.(?:get|post|put|delete|request))?|got|superagent|needle|requests\.(?:get|post|put|delete|head|request)|httpx\.(?:get|post|client|request)|urllib\.request\.urlopen|urlopen)\(\s*(?:`[^`]*\$\{\s*(?:req|request|ctx|params|query|url|input|target|dest|redirect|webhook|callback)|(?:req|request|ctx)\.(?:query|body|params)|searchParams\.get\()""",
+     CODIGO, "Se o host vier do usuário, pode acessar rede interna ou metadados de nuvem; valide contra lista de destinos."),
+    ("redirect-aberto", "confirmar", "Redirecionamento para destino vindo do usuário (open redirect)",
+     r"""(?i)\b(?:res|reply|resp|c)\.redirect\(\s*(?:req(?:uest)?|ctx)\.(?:query|body|params|url)\b|\bsendRedirect\(\s*(?:req(?:uest)?|ctx)\.|\bredirect\(\s*(?:req(?:uest)?|ctx)\.(?:query|body|params)\b""",
+     CODIGO, "Leva a vítima a um site de phishing com a sua marca; só redirecione para caminhos internos ou lista fixa."),
 ]
 R = [(i, s, t, re.compile(p), e, w) for i, s, t, p, e, w in R]
 
@@ -237,12 +250,44 @@ def git(raiz, *args):
         return None
 
 
+def impressao(a):
+    """Impressão digital estável de um achado (não muda se a linha se mover)."""
+    base = f"{a['regra']}|{a['arquivo']}|{' '.join((a.get('trecho') or '').split())}"
+    return hashlib.sha1(base.encode("utf-8")).hexdigest()[:16]
+
+
+def arquivos_mudados(raiz, base):
+    """Caminhos relativos mudados. base=None → working tree (staged + não-staged + novos)."""
+    partes = []
+    if base:
+        partes.append(git(raiz, "diff", "--name-only", f"{base}...HEAD"))
+        partes.append(git(raiz, "diff", "--name-only", base))  # também mudanças ainda não commitadas
+    else:
+        partes.append(git(raiz, "diff", "--name-only"))                         # não-staged
+        partes.append(git(raiz, "diff", "--cached", "--name-only"))             # staged
+        partes.append(git(raiz, "ls-files", "--others", "--exclude-standard"))  # arquivos novos
+    if all(p is None for p in partes):
+        return None  # git indisponível ou não é repositório
+    mudados = set()
+    for p in partes:
+        for linha in (p or "").splitlines():
+            linha = linha.strip()
+            if linha:
+                mudados.add(linha)
+    return mudados
+
+
 class Varredura:
-    def __init__(self, raiz):
+    def __init__(self, raiz, apenas=None):
         self.raiz = os.path.abspath(raiz)
         self.achados, self.pulados, self.lidos = [], [], 0
         self.rls, self.tabelas, self.cabecalhos = set(), [], False
         self.manifestos, self.stack = {}, {}
+        # apenas: conjunto de caminhos relativos a varrer (modo --diff). None = tudo.
+        # No modo diff as checagens de projeto inteiro (RLS, lockfile, cabeçalhos) são
+        # puladas, pois dependem de arquivos que podem estar fora do diff.
+        self.apenas = apenas
+        self.diff = apenas is not None
 
     def add(self, regra, sev, titulo, arq, linha=0, trecho="", porque=""):
         self.achados.append(dict(regra=regra, severidade=sev, titulo=titulo, arquivo=arq,
@@ -257,7 +302,10 @@ class Varredura:
                     continue
                 if n.lower().endswith(TEXTO) or n.startswith((".env", ".dev.vars", ".npmrc", "Dockerfile")) or n in (
                         "_headers", ".gitignore", ".htaccess", "Caddyfile", "Procfile", "Gemfile"):
-                    yield p, os.path.relpath(p, self.raiz).replace(os.sep, "/")
+                    rel = os.path.relpath(p, self.raiz).replace(os.sep, "/")
+                    if self.apenas is not None and rel not in self.apenas:
+                        continue
+                    yield p, rel
 
     def rodar(self):
         rastreados = git(self.raiz, "ls-files")
@@ -386,6 +434,10 @@ class Varredura:
         return n[7:] if n.startswith("public.") else n
 
     def final(self, rastreados):
+        # Modo diff: só regras por arquivo. Checagens de projeto inteiro (RLS, lockfile,
+        # cabeçalhos, .gitignore) exigem o repo todo — rode a varredura completa para elas.
+        if self.diff:
+            return
         # RLS só faz sentido em Postgres exposto por API; em MySQL/SQLite seria alarme falso
         for t, rel, n, tr in self.tabelas if "Supabase" in self.stack else []:
             # tabela em outro schema não é exposta por padrão
@@ -438,17 +490,53 @@ def main():
     a.add_argument("--json", action="store_true")
     a.add_argument("--historico", action="store_true", help="também procura segredos em todos os commits")
     a.add_argument("--falhar-em", choices=["critica", "alta", "media"], help="sai com código 1 nesta severidade ou pior")
+    a.add_argument("--diff", nargs="?", const="", metavar="REF",
+                   help="varre só arquivos mudados; opcional: desde um ref git (ex.: origin/main)")
+    a.add_argument("--baseline", metavar="ARQ", help="ignora achados já registrados neste JSON (aceitos)")
+    a.add_argument("--gravar-baseline", metavar="ARQ", help="grava os achados atuais como baseline e sai")
     o = a.parse_args()
     if not os.path.isdir(o.caminho):
         a.error(f"pasta não encontrada: {o.caminho}")
-    v = Varredura(o.caminho)
+
+    apenas = None
+    if o.diff is not None:
+        apenas = arquivos_mudados(o.caminho, o.diff or None)
+        if apenas is None:
+            a.error("--diff exige um repositório git (git não encontrado ou pasta sem git).")
+    v = Varredura(o.caminho, apenas=apenas)
     v.rodar()
     if o.historico and not v.historico():
         print("AVISO: não foi possível ler o histórico do git.", file=sys.stderr)
+
+    if o.gravar_baseline:
+        dados = {"aceitos": [dict(fp=impressao(x), regra=x["regra"], arquivo=x["arquivo"],
+                                  trecho=x["trecho"], justificativa="") for x in v.achados]}
+        with open(o.gravar_baseline, "w", encoding="utf-8") as f:
+            json.dump(dados, f, ensure_ascii=False, indent=1)
+        print(f"baseline com {len(v.achados)} achados gravada em {o.gravar_baseline}. "
+              "Edite cada 'justificativa' dizendo por que é aceitável.", file=sys.stderr)
+        return
+
+    suprimidos = 0
+    if o.baseline and os.path.exists(o.baseline):
+        try:
+            with open(o.baseline, encoding="utf-8") as f:
+                fps = {x.get("fp") for x in json.load(f).get("aceitos", [])}
+        except (OSError, ValueError):
+            print(f"AVISO: não consegui ler o baseline {o.baseline}; nada foi ignorado.", file=sys.stderr)
+            fps = set()
+        antes = len(v.achados)
+        v.achados = [x for x in v.achados if impressao(x) not in fps]
+        suprimidos = antes - len(v.achados)
+
     v.achados.sort(key=lambda x: ORDEM[x["severidade"]])
     if o.json:
-        print(json.dumps(dict(tecnologias=v.stack, arquivos_lidos=v.lidos, pulados=v.pulados, achados=v.achados), ensure_ascii=False, indent=1))
+        print(json.dumps(dict(tecnologias=v.stack, arquivos_lidos=v.lidos, pulados=v.pulados,
+                              ignorados_baseline=suprimidos, achados=v.achados), ensure_ascii=False, indent=1))
     else:
+        if v.diff:
+            print("Modo diff: só arquivos mudados; checagens de projeto inteiro (RLS, lockfile, "
+                  "cabeçalhos) pedem a varredura completa.\n")
         if v.stack:
             print("Tecnologias e referência a ler: " + "; ".join(f"{t} → {r}" for t, r in v.stack.items()) + "\n")
         for x in v.achados:
@@ -460,6 +548,8 @@ def main():
                 print(f"    → {x['porque']}")
         tot = {s: sum(x["severidade"] == s for x in v.achados) for s in ORDEM}
         print(f"\n{v.lidos} arquivos lidos. " + ", ".join(f"{k}: {n}" for k, n in tot.items()))
+        if suprimidos:
+            print(f"{suprimidos} ignorado(s) pelo baseline.")
         if v.pulados:
             print(f"Não lidos (grandes ou ilegíveis): {', '.join(v.pulados[:20])}")
         print("São indícios: confirme cada um no código. Zero achados não é prova de segurança.")

@@ -48,3 +48,6 @@ App pequeno: não proponha certificação sem que um cliente exija. A tabela aci
 
 ## 7. Ensinar a equipe
 Ao corrigir, explique em duas frases o padrão, para não se repetir. Se a falha apareceu 3 vezes, crie regra no lint/Semgrep, helper ou item no `CLAUDE.md`. Em times, sugira uma pessoa de referência em segurança por equipe e uma conversa de 30 minutos usando um achado real já corrigido, sem apontar culpados.
+
+## 8. Todo conserto sobe com teste de regressão
+Corrigiu uma falha? Escreva um teste que **falha sem o conserto e passa com ele**, e deixe no código. É o que impede a falha de voltar no próximo refactor — a diferença entre "consertei hoje" e "fica consertado". Priorize para acesso indevido, autenticação, limites e webhooks. Some o guardião ao CI/pre-commit para rodar a cada mudança (`integracoes.md`).
