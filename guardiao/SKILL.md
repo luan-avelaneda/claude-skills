@@ -53,7 +53,7 @@ Identifique a stack e leia as referências correspondentes:
 | APIs públicas, cadastro, qualquer recurso pago por uso | `references/abuso-limites.md` |
 | Chat, assistente, agente ou chamada a modelo de IA | `references/ia.md` |
 | App em produção ou prestes a ir; medo de queda ou lentidão | `references/disponibilidade.md`, `references/incidentes-monitoramento.md` |
-| Dados pessoais, venda a consumidor, menores, usuários de outros países, setor regulado | `references/leis.md` |
+| Dados pessoais, venda a consumidor, crianças/menores (ECA), dados de saúde, dados financeiros, usuários de outros países, setor regulado | `references/leis.md` |
 | Cartão, exigência de cliente ou auditoria, relatório para liderança | `references/governanca.md` |
 | RAG, MCP, ferramentas de agente, webhooks, APIs de terceiros, automações (n8n/Make/Zapier) | `references/integracoes-externas.md` |
 | App mobile (React Native, Flutter, nativo, Capacitor, Tauri, Electron) | `references/mobile.md` |

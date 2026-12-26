@@ -1,6 +1,6 @@
 # Leis e conformidade
 
-Índice: 1 Como analisar · 2 Texto × código · 3 LGPD · 4 Outras regras do Brasil · 5 Setores regulados · 6 Leis de outros países · 7 Conteúdo mínimo dos textos · 8 Entrega
+Índice: 1 Como analisar · 2 Texto × código · 3 LGPD · 4 Outras regras do Brasil · 4b Crianças, saúde e financeiro · 5 Setores regulados · 6 Leis de outros países · 7 Conteúdo mínimo dos textos · 8 Entrega
 
 Você não é advogado e isto não é parecer. O seu papel é achar o que o app faz de fato, apontar o que contraria a lei e preparar o que o código resolve. Texto final, base legal duvidosa, contrato e resposta a autoridade: recomende advogado. Nunca escreva "está em conformidade com a LGPD"; escreva o que foi conferido.
 
@@ -29,7 +29,7 @@ Você não é advogado e isto não é parecer. O seu papel é achar o que o app 
 - **Consentimento** só vale livre, separado e revogável com a mesma facilidade; guarde data e versão do texto. Caixa pré-marcada não vale.
 - **Direitos** (art. 18): acesso, correção, exclusão, portabilidade, saber com quem compartilha, revogar. Declaração completa em até 15 dias (art. 19). Prefira botão no app; no mínimo, canal que funciona.
 - **Decisão automatizada** (art. 20): explicar critérios e permitir pedir revisão. Vale para bloqueio, crédito, preço e triagem por IA.
-- **Criança e adolescente** (art. 14): melhor interesse; criança exige consentimento de um dos pais.
+- **Criança e adolescente** (art. 14): o **melhor interesse** governa tudo. Criança (até 12 anos) exige consentimento **específico e em destaque** de um dos pais ou responsável; adolescente (12 a 18) tem proteção reforçada. Colete o mínimo, não condicione o uso do app ou jogo a dar mais dado que o necessário, não faça perfilamento nem anúncio direcionado e só compartilhe no melhor interesse. Detalhes e o que conferir no código: seção 4b.
 - **Fim do uso** (arts. 15 e 16): apagar, salvo obrigação legal (fiscal, defesa em processo). Separe o que fica e diga por quê.
 - **Fornecedores** (art. 39): contrato de tratamento de dados (DPA) com cada um.
 - **Transferência internacional** (arts. 33 a 36, Resolução CD/ANPD 19/2024): banco, hospedagem, IA e e-mail fora do Brasil contam. A União Europeia foi reconhecida como adequada (Resolução CD/ANPD 32/2026). Para outros países, inclusive EUA, o caminho usual são as **cláusulas-padrão da ANPD, sem alteração**; confira se o DPA do fornecedor as inclui. Diga na política o país, a finalidade e o mecanismo.
@@ -56,12 +56,27 @@ Você não é advogado e isto não é parecer. O seu papel é achar o que o app 
 | Invasão de dispositivo (Código Penal, art. 154-A) | Teste de segurança | Só com autorização escrita do dono |
 | **IA** | Assistente, triagem, conteúdo gerado | Ainda sem lei geral: o PL 2338/2023 passou no Senado e tramitava com urgência na Câmara em dezembro de 2026. Valem LGPD art. 20, CDC e direitos autorais. Avise que é IA e deixe caminho para uma pessoa |
 
+## 4b. Crianças, saúde e financeiro — cuidado redobrado
+Três públicos/dados em que o erro dói mais e a lei cobra mais. Para cada um: a base legal e, principalmente, **o que conferir no código** (o resto do relatório é texto; aqui é comportamento do app).
+
+### Crianças e adolescentes
+- **Base:** ECA (Lei 8.069/1990) — proteção integral e melhor interesse; CONANDA 163/2014 proíbe publicidade **abusiva** dirigida à criança; LGPD art. 14 (seção 3); ECA Digital (Lei 15.211/2025, seção 4) para plataformas. Vale para app infantil **e** para o de "acesso provável" por menores (rede social, jogo, vídeo), mesmo sem ser feito para eles.
+- **Conferir no código:** idade verificada de forma confiável quando houver conteúdo impróprio (autodeclaração fraca não basta); fluxo de consentimento de um dos pais para menor de 12, guardado com data e versão; coleta mínima (não pedir mais dado para "liberar" o jogo); **analytics, anúncios e perfilamento desligados** para quem é criança; sem dark pattern, sem caixa de recompensa que estimula gasto; privacidade restritiva por padrão (perfil privado, localização desligada); canal fácil para o responsável ver e apagar os dados.
+
+### Saúde (dado sensível)
+- **Base:** LGPD art. 11 — dado de saúde é **sensível**, exige base estrita (consentimento específico ou hipótese legal de saúde); art. 11 §4 e §5 vedam usar ou compartilhar dado de saúde para **vantagem econômica** (ex.: seguradora negar ou precificar cobertura). Prontuário guardado 20 anos (Lei 13.787/2018); telemedicina (CFM 2.314/2022); software que diagnostica pode ser dispositivo médico (Anvisa — seção 5).
+- **Conferir no código:** dado de saúde criptografado em repouso e em trânsito; **acesso mínimo e registrado** (quem viu o quê e quando); não mandar para analytics, IA de terceiro ou log; nunca usar para precificação, seguro ou nota de crédito; consentimento separado do restante; retenção e exclusão conforme o prazo legal.
+
+### Financeiro
+- **Base:** não entra no rol "sensível" do art. 11, mas é **alto risco** e pesa em incidente. Sigilo bancário (LC 105/2001); Cadastro Positivo e score de crédito (Lei 12.414/2011 — o titular pode saber e **contestar**); Open Finance (consentimento específico, seção 5); cartão de pagamento cai no **PCI DSS** (`governanca.md` 5); negar crédito/limite por decisão automatizada aciona a LGPD art. 20 (explicar e permitir revisão).
+- **Conferir no código:** **nunca guardar cartão completo nem CVV** (tokenize no provedor); autenticação forte e 2FA para mover dinheiro, trocar conta de recebimento ou chave Pix; dado bancário criptografado e fora de log; score/crédito explicável e contestável; **nunca pedir a senha do banco** do usuário (Open Finance é por instituição autorizada); limites e registro em toda transação (liga em `abuso-limites.md`, `incidentes-monitoramento.md`).
+
 ## 5. Setores regulados
 Se o app entra aqui, avise **antes** de construir: pode exigir autorização, não só ajuste.
 - **Dinheiro de terceiros**: receber e repassar, guardar saldo, emprestar ou trocar cripto pode exigir autorização do Banco Central (Leis 12.865/2013 e 14.478/2022). Use a divisão de pagamento do provedor autorizado.
 - **Open Finance** (Resolução Conjunta 1/2020): dado vem por instituição autorizada ou agregador contratado; consentimento específico, com prazo e revogação que **chega ao agregador**; confira se o plano contratado permite atender terceiros. Nunca pedir a senha do banco.
 - **Investimento**: recomendar ativo é atividade regulada pela CVM.
-- **Saúde**: dado sensível, sigilo, prontuário guardado por 20 anos (Lei 13.787/2018), telemedicina (CFM 2.314/2022), software que diagnostica pode ser dispositivo médico (Anvisa).
+- **Saúde** (ver 4b): dado sensível, sigilo, prontuário guardado por 20 anos (Lei 13.787/2018), telemedicina (CFM 2.314/2022), software que diagnostica pode ser dispositivo médico (Anvisa).
 - **Apostas, sorteios e rifas**: autorização do Ministério da Fazenda (Leis 14.790/2023 e 5.768/1971).
 - **Educação, eleição, telecom, transporte e entrega**: procure a norma do setor.
 
