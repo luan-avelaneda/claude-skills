@@ -75,6 +75,9 @@ As cinco falhas que este mapa apontava foram resolvidas:
 
 Fora da lista original, também entraram: `integracoes-externas.md` (RAG, MCP, APIs, automações — acesso indevido, sobrecarga, uso malicioso), modo `--diff` e `--baseline` no scanner, hooks de CI/pre-commit (`integracoes.md`), postura do banco repetida a cada deploy (`banco.md` 9) e a convenção de teste de regressão (`governanca.md` 8).
 
+## Como se mede
+`testes/test_scripts.py` tem um gabarito: cada regra de padrão precisa acusar um exemplo ruim e ficar quieta num parecido e seguro; regra nova sem os dois casos não passa. Isso prova que a regra funciona no exemplo, **não** quantas falhas ela acha em apps reais.
+
 ## Buracos conhecidos que permanecem (honestidade)
 
 - O scanner é estático e por regex: acha indícios, não prova. A regra `ssrf` só vê a URL usada direto ou por variável próxima, no mesmo arquivo. SSRF/redirect ficam em "confirmar" porque host dinâmico nem sempre é falha — confirme lendo.

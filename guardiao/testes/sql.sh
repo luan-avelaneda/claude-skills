@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Testa auditoria.sql e limites.sql num Postgres DESCARTÁVEL local (precisa dos binários do servidor).
+# Testa auditoria.sql, limites.sql e pagamentos.sql num Postgres DESCARTÁVEL local (precisa dos binários do servidor).
 # Cria e apaga o próprio cluster temporário; não toca em nenhum outro banco.
 set -euo pipefail
 A="$(cd "$(dirname "$0")/../assets" && pwd)"
@@ -66,4 +66,63 @@ confere "IA: 20 reservas de 100, teto 1000" "$(cat "$D/r")" " 10 false 10 true "
 confere "IA: teto global" "$(q -c "select reservar_ia('$W',100,100,1000,1050)->>'motivo'")" global
 q -c "select ajustar_ia('$U',(now() at time zone 'utc')::date,100,20)" >/dev/null
 confere "IA: ajuste" "$(q -c "select tokens from seguranca.uso_ia where escopo='$U'")" 920
+
+q -f "$D/pagamentos.sql"; q -f "$D/pagamentos.sql" 2>/dev/null   # pode rodar duas vezes
+R="$(q -f "$D/auditoria.sql")"
+confere "pagamentos não ficam expostos" "$(tem 'pagamento')" nao
+confere "anon não confirma pagamento" "$(q -c "set role anon; select confirmar_pagamento('mp','e','1',gen_random_uuid(),1,'BRL')" 2>&1 | grep -c 'permission denied')" 1
+confere "usuário logado não estorna direto" "$(q -c "set role authenticated; select registrar_estorno('mp','1',1)" 2>&1 | grep -c 'permission denied')" 1
+confere "nenhuma coluna de cartão ou senha" "$(q -c "select count(*) from information_schema.columns where table_schema='pagamentos' and column_name ~ 'cart|card|cvv|cvc|senha'")" 0
+q -c "insert into pagamentos.produtos(id,nome,preco_centavos) values ('curso','Curso',10000),('pre','Pré-venda',5000);
+update pagamentos.produtos set disponivel_em=now()+interval '20 days' where id='pre';
+insert into pagamentos.cupons values ('DEZ',10,3,0,null),('VELHO',10,3,0,now()-interval '1 day');"
+novo() { q -c "set role service_role; select criar_pedido('$1','$2',$3)->>'pedido'"; }
+paga() { q -c "set role service_role; select confirmar_pagamento('mp','$1','$2','$3',$4,'BRL')"; }
+estorna() { q -c "set role service_role; select solicitar_estorno('$1','$2')->>'$3'"; }
+
+for i in $(seq 1 10); do q -c "select criar_pedido('$U','curso','dez')->>'ok'" & done | sort | uniq -c | tr -s ' \n' ' ' >"$D/r"
+confere "cupom: 10 cliques da mesma pessoa, vale 1" "$(cat "$D/r")" " 9 false 1 true "
+for i in $(seq 1 10); do q -c "select criar_pedido(gen_random_uuid(),'curso','DEZ')->>'ok'" & done | sort | uniq -c | tr -s ' \n' ' ' >"$D/r"
+confere "cupom: 10 pessoas, restam 2 usos" "$(cat "$D/r")" " 8 false 2 true "
+confere "cupom vencido" "$(q -c "select criar_pedido('$U','curso','VELHO')->>'motivo'")" cupom
+confere "desconto calculado no banco" "$(q -c "select distinct valor_centavos from pagamentos.pedidos where cupom='DEZ'")" 9000
+q -c "update pagamentos.pedidos set criado_em=now()-interval '5 days'"
+confere "abandonados expiram" "$(q -c 'select expirar_pedidos(72)')" 3
+confere "cupom devolvido" "$(q -c "select usos from pagamentos.cupons where codigo='DEZ'")" 0
+
+P="$(novo $U curso null)"
+confere "sem pagar não acessa" "$(q -c "select tem_acesso('$U','curso')")" f
+confere "valor menor não libera" "$(paga e0 100 "$P" 1)" divergente
+confere "divergência vira alerta" "$(q -c "select count(*) from pagamentos.alertas where tipo='pagamento_divergente'")" 1
+for i in $(seq 1 10); do paga e1 101 "$P" 10000 & done | sort | uniq -c | tr -s ' \n' ' ' >"$D/r"
+confere "mesmo webhook 10 vezes ao mesmo tempo" "$(cat "$D/r")" " 1 confirmado 9 repetido "
+confere "segundo pagamento do mesmo pedido" "$(paga e2 102 "$P" 10000)" duplicado
+P2="$(novo $W curso null)"
+confere "pagamento de um pedido não serve para outro" "$(paga e3 101 "$P2" 10000)" divergente
+confere "pago acessa" "$(q -c "select tem_acesso('$U','curso')")" t
+confere "outro usuário não acessa" "$(q -c "select tem_acesso('$W','curso')")" f
+
+confere "outro usuário não pede estorno" "$(estorna $W "$P" motivo)" pedido
+dias() { q -c "update pagamentos.pedidos set liberado_em=now()-interval '$1 days' where id='$P'"; }
+dias 8; confere "dia 8: fora do prazo" "$(estorna $U "$P" motivo)" prazo
+dias 7; for i in $(seq 1 10); do estorna $U "$P" estorno & done | sort -u | wc -l >"$D/r"
+confere "dia 7, 10 cliques: um estorno só" "$(tr -d ' ' <"$D/r")" 1
+confere "valor integral" "$(estorna $U "$P" valor_centavos)" 10000
+confere "pedir estorno corta o acesso" "$(q -c "select tem_acesso('$U','curso')")" f
+confere "webhook de estorno" "$(q -c "select registrar_estorno('mp','101',10000)")" estornado
+confere "webhook de estorno repetido" "$(q -c "select registrar_estorno('mp','101',10000); select estornado_centavos from pagamentos.pedidos where id='$P'" | tail -1)" 10000
+confere "aprovação atrasada não reabre" "$(paga e9 101 "$P" 10000; q -c "select tem_acesso('$U','curso')")" "repetido
+f"
+
+paga f1 201 "$P2" 10000 >/dev/null
+confere "estorno parcial mantém acesso" "$(q -c "select registrar_estorno('mp','201',3000)")" pago
+confere "resto devolvido no prazo" "$(estorna $W "$P2" valor_centavos)" 7000
+confere "contestação encerra" "$(q -c "select registrar_estorno('mp','201',3000,true)")" contestado
+confere "estorno antes da confirmação pede reenvio" "$(q -c "select registrar_estorno('mp','999',1)")" desconhecido
+
+P3="$(novo $U pre null)"; paga g1 301 "$P3" 5000 >/dev/null
+confere "pré-venda ainda fechada" "$(q -c "select tem_acesso('$U','pre')")" f
+confere "pré-venda: prazo não começou" "$(estorna $U "$P3" ok)" true
+P4="$(novo $W curso null)"; q -c "update pagamentos.pedidos set status='expirado' where id='$P4'"
+confere "pagou boleto depois de expirar: libera" "$(paga h1 401 "$P4" 10000)" confirmado
 echo "Tudo certo."

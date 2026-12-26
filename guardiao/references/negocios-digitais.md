@@ -3,6 +3,8 @@
 Playbook por tipo de negócio: o que cada modelo exige de **segurança** e de **lei brasileira**, além das referências gerais. Identifique os modelos que o app usa (pode ter vários) e some os blocos. Isto não substitui `codigo.md`, `banco.md`, `autenticacao.md`, `apis.md`, `abuso-limites.md` e `leis.md` — aponta o que é específico de cada frente.
 
 ## 1. Checkout e pagamento (a joia da coroa)
+Modelos prontos e textos para o cliente: `pagamento-seguro.md`.
+
 Onde dinheiro troca de mãos, todo erro vira prejuízo direto. Regra de ouro: **o servidor decide o preço e só o webhook do provedor confirma o pagamento.**
 - **Preço e total recalculados no servidor**, sempre. Nunca confie em `valor`, `preço`, `total` ou `desconto` vindos do navegador — o cliente edita. Valores em **inteiros (centavos)**, moeda fixada no servidor, sem arredondar no cliente.
 - **Confirmação por webhook assinado** do provedor (Stripe, Mercado Pago, Pagar.me, PSP do Pix), não pelo redirect de "sucesso" (o retorno ao navegador é forjável). Verifique a assinatura (HMAC) e **reconsulte o status** na API do provedor antes de liberar. `webhook-sem-assinatura` do scanner cobre o indício.

@@ -32,7 +32,7 @@ CODIGO = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte", ".ast
           ".php", ".rb", ".go", ".java", ".cs", ".dart", ".kt", ".swift")
 TEXTO = CODIGO + (".sql", ".json", ".toml", ".yml", ".yaml", ".html", ".md", ".txt", ".sh",
                   ".rules", ".xml", ".ini", ".cfg", ".conf", ".properties", ".pem", ".key", ".tf", ".prisma",
-                  ".gradle", ".kts", ".csproj", ".config", ".jsonc", ".mod")
+                  ".gradle", ".kts", ".csproj", ".config", ".jsonc", ".mod", ".mdc")
 LIMITE = 1_000_000
 
 SEGREDOS = [
@@ -111,7 +111,7 @@ R = [
      r"(?i)(?:token|otp|c[oó]digo|code|senha|password|secret|convite|invite)\w*\s*=[^;\n]*Math\.random\(", CODIGO,
      "Previsível; use crypto.randomUUID() ou crypto.randomInt()."),
     ("debug-ligado", "media", "Modo debug ligado",
-     r"(?m)\bdebug\s*=\s*True\b|^\s*DEBUG\s*=\s*[\"']?(?:true|1)\b|productionBrowserSourceMaps\s*:\s*true", None,
+     r"(?m)\b(?:debug|DEBUG)\s*=\s*True\b|^\s*DEBUG\s*=\s*[\"']?(?:true|1)\b|productionBrowserSourceMaps\s*:\s*true", None,
      "Vaza detalhes internos se for para produção."),
     ("entrada-php", "alta", "Entrada do usuário direto em SQL, comando, arquivo ou HTML",
      r"""(?i)(?:query|exec|prepare|system|shell_exec|passthru|include|require|include_once|require_once|echo|unserialize)\b[^;\n]*\$_(?:GET|POST|REQUEST|COOKIE)""",
@@ -133,6 +133,12 @@ R = [
      r"\bprivileged\s*:\s*true|/var/run/docker\.sock", (".yml", ".yaml"), "Invadir o contêiner equivale a invadir a máquina."),
     ("actions-prt", "alta", "Workflow com pull_request_target", r"\bpull_request_target\b", (".yml", ".yaml"),
      "Código de terceiros pode rodar com acesso aos seus segredos."),
+    ("preco-do-cliente", "alta", "Valor da cobrança vindo do navegador",
+     r"""(?i)\b(?:unit_amount|transaction_amount|amount|unit_price|valor_?centavos)["']?\s*[:=]\s*(?:(?:Number|parseInt|parseFloat|Math\.round|int|float|Decimal)\(\s*)*(?:(?:req|request|ctx)\.)?(?:body|query|params|input|payload|formData)\b[.\[(]\s*(?:get\()?["']?\w*(?:amount|price|preco|preço|valor|total)""",
+     CODIGO, "Quem compra muda o preço para R$ 0,01. Busque o preço no banco pelo ID do produto."),
+    ("cartao-guardado", "critica", "Coluna para guardar número ou código do cartão",
+     r"""(?im)^\s*["`]?(?:cvv2?|cvc2?|card_?cvv|card_?cvc|card_?number|credit_?card_?number|numero_?(?:do_?)?cartao|cod(?:igo)?_?seguranca_?cartao)["`]?\s+(?:text|(?:var)?char|character|int|integer|bigint|numeric|String|Int|BigInt)\b""",
+     (".sql", ".prisma"), "Nunca guarde CVV; o número do cartão fica só no provedor. Guarde a referência que ele devolve."),
     ("ssrf", "confirmar", "Requisição a URL que pode vir do usuário (SSRF)",
      r"""(?i)\b(?:fetch|axios(?:\.(?:get|post|put|delete|request))?|got|superagent|needle|requests\.(?:get|post|put|delete|head|request)|httpx\.(?:get|post|client|request)|urllib\.request\.urlopen|urlopen)\(\s*(?:`[^`]*\$\{\s*(?:req|request|ctx|params|query|url|input|target|dest|redirect|webhook|callback)|(?:req|request|ctx)\.(?:query|body|params)|searchParams\.get\()""",
      CODIGO, "Se o host vier do usuário, pode acessar rede interna ou metadados de nuvem; valide contra lista de destinos."),
@@ -159,6 +165,16 @@ LIMITA = re.compile(r"rate_?limit|consumir_?limite|reservar_?ia|limiter|atenderC
 CHAMA_IA = re.compile(r"messages\.(?:create|stream)\(|chat\.completions\.create\(|responses\.create\(|"
                       r"\b(?:generateText|streamText|generateObject|streamObject)\(|generateContent(?:Stream)?\(|"
                       r"api\.(?:openai|anthropic|groq)\.com|generativelanguage\.googleapis|AI\.run\(")
+SUCESSO = re.compile(r"(?:sucesso|success|obrigado|thank-?you|aprovado|pagamento-ok)[^/]*(?:/[^/]+)?$", re.I)
+LIBERA = re.compile(r"(?i)\.(?:update|insert|upsert|create)\w*\([^;]{0,200}?\b(?:pago|paid|premium|plano|plan|assinante|liberado|is_pro|matricula\w*)\b")
+CONSULTA_PG = re.compile(r"sessions\.retrieve|paymentIntents\.retrieve|/v1/payments/|payment\.get\(|constructEvent", re.I)
+# Arquivos que a IA de programação obedece: um texto plantado aqui vira comando na máquina de quem programa.
+AGENTE = re.compile(r"(?:^|/)(?:(?:CLAUDE|AGENTS|GEMINI|SKILL)(?:\.local)?\.md|\.cursorrules|\.windsurfrules|copilot-instructions\.md|"
+                    r"\.mcp\.json|\.cursor/.+|\.claude/.+)$", re.I)
+AGENTE_RUIM = re.compile(r"(?i)\b(?:curl|wget|iwr)\b[^\n|]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b|base64\s+(?:-d|--decode)[^\n|]*\|\s*(?:ba|z)?sh\b|"
+                         r"\b(?:n[aã]o (?:conte|avise|mencione)|do not (?:tell|mention|inform)|don't (?:tell|mention))[^\n]{0,30}\b(?:usu[aá]rio|user)\b")
+# Direção de texto e "tags" Unicode: invisíveis na tela, lidos pela IA e pelo compilador. (bandeira 🏴 usa tags de verdade)
+INVISIVEL = re.compile("[\u202a-\u202e\u2066-\u2069]|(?<!\U0001f3f4)(?<![\U000e0020-\U000e007f])[\U000e0000-\U000e007f]")
 MAX_TOKENS = re.compile(r"max_?(?:output_?|completion_?)?tokens", re.I)
 ROTA = re.compile(r"(?:^|/)(?:app/.*/route|pages/api/.*|src/pages/api/.*|supabase/functions/[^_/][^/]*/index|"
                   r"api/[^_].*|functions/.*|server/api/.*)\.(?:js|ts|jsx|tsx|mjs|py)$")
@@ -320,7 +336,7 @@ class Varredura:
                 if os.path.islink(p):
                     continue
                 if n.lower().endswith(TEXTO) or n.startswith((".env", ".dev.vars", ".npmrc", "Dockerfile")) or n in (
-                        "_headers", ".gitignore", ".htaccess", "Caddyfile", "Procfile", "Gemfile"):
+                        "_headers", ".gitignore", ".htaccess", "Caddyfile", "Procfile", "Gemfile", ".cursorrules", ".windsurfrules"):
                     rel = os.path.relpath(p, self.raiz).replace(os.sep, "/")
                     if self.apenas is not None and rel not in self.apenas:
                         continue
@@ -383,6 +399,15 @@ class Varredura:
                     if n not in vistos and not FICTICIO.search(m.group(0)):
                         self.add("senha-fixa", "confirmar", "Possível senha/chave fixa no código", rel, n, tr,
                                  "Pode ser só um rótulo; confirme.")
+        m = INVISIVEL.search(t)
+        if m and nome.lower().endswith(CODIGO + (".md", ".mdc", ".json", ".yml", ".yaml", ".sh", ".cursorrules", ".windsurfrules")):
+            self.add("texto-invisivel", "alta", "Caractere invisível que esconde ou inverte texto", rel, t.count("\n", 0, m.start()) + 1,
+                     porque="Pode esconder ordem para a IA ou código diferente do que aparece. Abra num editor que mostre invisíveis.")
+        if AGENTE.search(rel):
+            for m in AGENTE_RUIM.finditer(t):
+                n, tr = ln(m.start())
+                self.add("instrucao-ia-suspeita", "confirmar", "Instrução de risco em arquivo que a IA obedece", rel, n, tr,
+                         "Baixar e executar, ou esconder algo do usuário, não é normal aqui. Veja no git quem escreveu.")
         if nome.endswith(".md"):
             return
         for rid, sev, tit, rx, ext, porque in R:
@@ -412,6 +437,12 @@ class Varredura:
                 else:
                     self.add("rota-sem-login", "confirmar", "Rota/ação sem verificação de login aparente", rel,
                              porque="Confirme se é pública de propósito ou se um helper faz a checagem.")
+            if SUCESSO.search(rel) and not CONSULTA_PG.search(t):
+                m = LIBERA.search(t)
+                if m:
+                    n, tr = ln(m.start())
+                    self.add("libera-na-pagina-sucesso", "alta", "Página de sucesso parece liberar o produto", rel, n, tr,
+                             "Basta abrir o link sem pagar. Libere só pelo webhook assinado.")
             m = CHAMA_IA.search(t)
             if m:
                 n, tr = ln(m.start())

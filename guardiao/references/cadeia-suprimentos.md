@@ -21,6 +21,13 @@ OWASP A06 (componentes desatualizados) e A08 (integridade de software) — e ten
 - **Segredos do CI** com escopo por ambiente, revisão para PR de fora (`environments` com aprovação), e **nunca** ecoados em log.
 - **OIDC** para nuvem em vez de chave estática de longa duração quando o provedor permitir.
 
+## Arquivos que a sua IA obedece
+`CLAUDE.md`, `AGENTS.md`, `.cursorrules`, skills, servidores MCP e hooks em `.claude/settings.json` mandam na IA que programa. Um texto plantado ali roda comando na sua máquina, e continua lá depois que a skill ruim sai.
+- Leia antes de instalar skill, MCP ou modelo de projeto; prefira autor conhecido e versão fixa. Mudança nesses arquivos em PR merece a mesma revisão que mudança no CI.
+- Não abra a IA dentro de Downloads nem de repositório desconhecido com permissão total. Chave de produção não fica na máquina onde ela roda solta.
+- A IA inventa nome de pacote, e criminosos registram esses nomes: confira que existe e quem publica **antes** de instalar.
+- O scanner acusa `texto-invisivel` e `instrucao-ia-suspeita`; ordem maliciosa escrita em linguagem comum só aparece lendo.
+
 ## Procedência
 - Prefira dependência com repositório público, releases assinadas e SBOM quando houver. Para o que você publica, gere SBOM (CycloneDX/Syft) e, se der, proveniência (SLSA).
 

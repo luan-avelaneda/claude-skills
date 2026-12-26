@@ -26,6 +26,7 @@ Fale na língua do usuário, sem jargão solto. Em vez de "IDOR em /orders/:id",
 | Situação | Modo |
 |---|---|
 | Projeto começando, escolhendo banco/hospedagem/login | **Planejar**: leia `references/planejamento.md` |
+| "Me guie do começo ao fim", "o que falta para ficar pronto?" | **Jornada**: leia `references/do-zero-ao-pronto.md`, descubra a etapa atual e avance uma porta por vez |
 | "Rode o guardião", "está seguro?", "posso publicar?" | **Auditar e corrigir** (padrão, abaixo) |
 | Usuário pediu só análise ou relatório | Auditar, sem editar nada |
 | Durante a criação de login, pagamento, upload, tabela, chat com IA | **Acompanhar**: aplique a referência do assunto já na construção e revise só o que mudou |
@@ -57,6 +58,7 @@ Identifique a stack e leia as referências correspondentes:
 | Cartão, exigência de cliente ou auditoria, relatório para liderança | `references/governanca.md` |
 | RAG, MCP, ferramentas de agente, webhooks, APIs de terceiros, automações (n8n/Make/Zapier) | `references/integracoes-externas.md` |
 | SaaS, loja, checkout, API de pagamento, Pix, assinatura, curso online, marketplace, afiliados, reembolso | `references/negocios-digitais.md` |
+| Vai construir ou corrigir pagamento e reembolso; explicar ao cliente por que o cartão não é guardado; dicas contra golpe | `references/pagamento-seguro.md` |
 | App mobile (React Native, Flutter, nativo, Capacitor, Tauri, Electron) | `references/mobile.md` |
 | Dependências, pacotes de terceiros, CDN, Actions/CI, imagens Docker | `references/cadeia-suprimentos.md` |
 | Vai provar falhas com o app rodando | `references/testes-praticos.md` |
@@ -115,7 +117,7 @@ Do mais grave para o menos grave, na causa e no padrão do projeto. Prefira uma 
 - Ligar RLS sem policy derruba telas. Antes, encontre quem usa a tabela e escreva as policies junto.
 - Não troque de framework, não atualize versão principal e não refatore o que não é segurança sem combinar.
 - Chave que já vazou: tirar do código não resolve. Ela precisa ser **revogada e trocada** pelo usuário no provedor; dê o caminho.
-- `assets/limites.sql` (e as versões `limites-*` para MySQL, SQL Server, SQLite/D1, MongoDB e Redis) e `assets/guarda-ia.ts` são modelos testados: adapte nomes e números ao projeto e explique os números escolhidos.
+- `assets/limites.sql` (e as versões `limites-*` para MySQL, SQL Server, SQLite/D1, MongoDB e Redis) e `assets/guarda-ia.ts` são modelos testados, assim como `assets/pagamentos.sql` e `assets/webhook-pagamento.ts` para pagamento e reembolso: adapte nomes e números ao projeto e explique os números escolhidos.
 - Senha forte e 2FA: configure o que está no código e recomende 2FA; exija-a para admins, com caminho de recuperação para ninguém ficar trancado fora.
 
 ### 6. Provar

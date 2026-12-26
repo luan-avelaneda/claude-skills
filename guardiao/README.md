@@ -19,6 +19,7 @@ Sem `-g`, instala só no projeto atual.
 - `/guardiao vou começar um app de agendamento, me ajude a escolher a stack`
 - `/guardiao minha chave da OpenAI vazou`
 - `/guardiao confira LGPD e as leis que se aplicam ao meu app`
+- `/guardiao me guie do zero até publicar`
 - `/guardiao revise meu checkout, assinatura e reembolso de 7 dias`
 - `/guardiao use a equipe`: vários agentes com funções separadas e um cético que contesta os achados (gasta mais do seu plano)
 
@@ -35,6 +36,6 @@ Ela reduz riscos, mas não garante ausência de falhas nem vigia o app sozinha. 
 ## Testes
 
 ```bash
-python3 testes/test_scripts.py && bash testes/sql.sh && node --test testes/guarda-ia.test.ts
+python3 testes/test_scripts.py && bash testes/sql.sh && node --test testes/*.test.ts
 bash testes/bancos.sh   # precisa de Docker
 ```
