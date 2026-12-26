@@ -7,7 +7,7 @@ Serve para app web, mobile, API ou loja, **começando agora ou já no ar**, e pa
 |---|---|
 | **App começando** | Da etapa 0 em diante. Feche a porta de cada uma antes de avançar, e já construa protegido |
 | **App pela metade** | Confira no código as portas das etapas que já passaram, corrija o que ficou para trás e siga dali |
-| **App pronto ou no ar** | Não refaça o caminho. Rode a auditoria completa da SKILL e use **todas** as portas de 0 a 8 como checklist: passou (com a prova), não passou ou não verificado. Conserte por risco, não pela ordem das etapas: vazamento e dinheiro primeiro. Mudança em app no ar precisa de caminho de volta e do sim do dono |
+| **App pronto ou no ar** | Não refaça o caminho. Rode a auditoria completa da SKILL e use **todas** as portas de 0 a 8 como checklist: passou (com a prova), não passou ou não verificado. Conserte por risco, não pela ordem das etapas: vazamento e dinheiro primeiro. Mudança em app no ar precisa de caminho de volta e do sim do dono (`acesso-e-correcao.md`) |
 | **Só uma alteração** | "Revisar uma alteração", abaixo |
 
 App pronto não ganha crédito por estar funcionando: porta sem prova é "não verificado". Nem começa devendo tudo: etapa que não se aplica, diga o motivo e siga.
@@ -19,7 +19,7 @@ Quando a pessoa pedir ("revise o que mudei"), sem refazer a auditoria inteira:
 3. Leia a mudança **e quem ela toca**: quem chama a função, a policy da tabela, a tela que mostra o dado. Tirar uma checagem é tão perigoso quanto criar uma rota aberta.
 4. Reabra só as portas afetadas. Tabela nova → 3; rota nova → 4; preço, cupom ou webhook → 5; coleta de dado novo → 0 e textos legais.
 5. Mexeu em login, permissão, banco ou configuração geral? O `--diff` não vê o projeto inteiro: rode a varredura completa.
-6. Responda curto: pode subir, ou o que corrigir antes, e o que não foi verificado.
+6. Responda curto: pode subir, ou o que corrigir antes, e o que não foi verificado. Ofereça corrigir; altere só o que a pessoa confirmar.
 
 Só acontece quando a pessoa chama, ou se ela instalar a varredura no commit e no CI do projeto dela (`integracoes.md`).
 

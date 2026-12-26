@@ -14,7 +14,7 @@ Sem `-g`, instala só no projeto atual.
 
 ## Usar
 
-- `/guardiao`: audita e corrige o projeto aberto
+- `/guardiao`: audita o projeto aberto, mostra o que pretende corrigir e corrige o que você confirmar
 - `/guardiao só analise, não altere nada`
 - `/guardiao vou começar um app de agendamento, me ajude a escolher a stack`
 - `/guardiao minha chave da OpenAI vazou`
@@ -30,6 +30,10 @@ Também funciona em linguagem comum: "rode o guardião", "meu app está seguro?"
 Sem instalar, cole no Claude Code:
 
 > Siga a skill em https://github.com/luan-avelaneda/claude-skills/tree/main/guardiao neste projeto
+
+## Correção com a sua permissão
+
+Com acesso (MCP, CLI logada), ele também corrige banco, hospedagem, login e DNS, não só código. Antes de alterar, mostra o que vai mudar, onde e como desfazer, e espera o seu sim. Apagar dados, trocar chaves e publicar pedem sempre uma confirmação própria. Dê o menor acesso possível e nunca cole senha ou chave no chat.
 
 ## Privacidade
 
