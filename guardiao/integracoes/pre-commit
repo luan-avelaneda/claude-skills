@@ -16,6 +16,6 @@ python3 .guardiao/varredura.py . \
   --baseline .guardiao/baseline.json \
   --falhar-em critica || {
     echo "guardião: achado CRÍTICO no que você vai commitar. Corrija ou, se for falso positivo," >&2
-    echo "registre no baseline: python3 .guardiao/varredura.py . --gravar-baseline .guardiao/baseline.json" >&2
+    echo "rode --gravar-baseline .guardiao/baseline.json e escreva a justificativa (nunca aceite chave verdadeira)." >&2
     exit 1
   }

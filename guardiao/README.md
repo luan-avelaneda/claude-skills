@@ -19,6 +19,7 @@ Sem `-g`, instala só no projeto atual.
 - `/guardiao vou começar um app de agendamento, me ajude a escolher a stack`
 - `/guardiao minha chave da OpenAI vazou`
 - `/guardiao confira LGPD e as leis que se aplicam ao meu app`
+- `/guardiao revise meu checkout, assinatura e reembolso de 7 dias`
 - `/guardiao use a equipe`: vários agentes com funções separadas e um cético que contesta os achados (gasta mais do seu plano)
 
 Também funciona em linguagem comum: "rode o guardião", "meu app está seguro?".

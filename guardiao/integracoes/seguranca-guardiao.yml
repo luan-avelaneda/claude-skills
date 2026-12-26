@@ -12,9 +12,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # histórico completo: permite --historico (segredos em commits antigos)
+          fetch-depth: 0 # permite acrescentar --historico (segredos em commits antigos)
+          persist-credentials: false
       - name: Varredura estática (guardião)
         run: |
           python3 .guardiao/varredura.py . \

@@ -56,6 +56,7 @@ Identifique a stack e leia as referências correspondentes:
 | Dados pessoais, venda a consumidor, crianças/menores (ECA), dados de saúde, dados financeiros, usuários de outros países, setor regulado | `references/leis.md` |
 | Cartão, exigência de cliente ou auditoria, relatório para liderança | `references/governanca.md` |
 | RAG, MCP, ferramentas de agente, webhooks, APIs de terceiros, automações (n8n/Make/Zapier) | `references/integracoes-externas.md` |
+| SaaS, loja, checkout, API de pagamento, Pix, assinatura, curso online, marketplace, afiliados, reembolso | `references/negocios-digitais.md` |
 | App mobile (React Native, Flutter, nativo, Capacitor, Tauri, Electron) | `references/mobile.md` |
 | Dependências, pacotes de terceiros, CDN, Actions/CI, imagens Docker | `references/cadeia-suprimentos.md` |
 | Vai provar falhas com o app rodando | `references/testes-praticos.md` |

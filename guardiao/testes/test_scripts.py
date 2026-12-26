@@ -261,5 +261,64 @@ class T(unittest.TestCase):
             self.assertIn("redirect-aberto", regras)  # novo aparece
             self.assertNotIn("ssrf", regras)           # conhecido continua suprimido
 
+    def test_ssrf_por_variavel(self):
+        with tempfile.TemporaryDirectory() as d:
+            escrever(d, {"a.ts": "const url = req.query.url\nif (!url) return\nawait fetch(url)\n",
+                         "b.ts": "const id = req.query.id\nawait fetch(URL_FIXA)\n"})
+            self.assertEqual([a["arquivo"] for a in varrer(d)[0]["achados"] if a["regra"] == "ssrf"], ["a.ts"])
+
+    def test_diff_subpasta_e_acento(self):
+        with tempfile.TemporaryDirectory() as d:
+            escrever(d, {"web/ação.ts": "x\n", "web/b.ts": "x\n"})
+            git(d, "init"); git(d, "add", "-A"); git(d, "commit", "-m", "x")
+            escrever(d, {"web/ação.ts": "res.redirect(req.query.a)\n"})
+            for raiz, arq in ((d, "web/ação.ts"), (f"{d}/web", "ação.ts")):
+                self.assertEqual([a["arquivo"] for a in varrer(raiz, "--diff")[0]["achados"]], [arq])
+
+    def test_baseline_nao_esconde_critico_nem_copia(self):
+        with tempfile.TemporaryDirectory() as d:
+            linha = "res.redirect(req.query.a)\n"
+            escrever(d, {"a.ts": f'const k = "{STRIPE}"\n' + linha * 6})
+            bl = os.path.join(d, ".guardiao", "baseline.json"); os.makedirs(os.path.dirname(bl))
+            gravar = lambda: subprocess.run([sys.executable, f"{S}/varredura.py", d, "--gravar-baseline", bl], capture_output=True, check=True)
+            regras = lambda: [a["regra"] for a in varrer(d, "--baseline", bl)[0]["achados"]]
+            gravar()
+            self.assertEqual(regras(), ["segredo"])  # crítico sem justificativa segue alarmando
+            with open(bl, encoding="utf-8") as f:
+                j = json.load(f)
+            self.assertNotIn(STRIPE, json.dumps(j))
+            for x in j["aceitos"]:
+                x["justificativa"] = "exemplo de teste"
+            escrever(d, {".guardiao/baseline.json": json.dumps(j)})
+            self.assertEqual(regras(), [])
+            gravar(); self.assertEqual(regras(), [])  # regravar preserva justificativas
+            escrever(d, {"a.ts": f'const k = "{STRIPE}"\n' + linha * 7})
+            self.assertEqual(regras(), ["redirect-aberto"])  # sétima cópia é nova
+            escrever(d, {".guardiao/baseline.json": "quebrado"})
+            self.assertIn("segredo", regras())
+
+    def test_scanner_copiado_nao_se_acusa(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(f"{S}/varredura.py", encoding="utf-8") as f:
+                escrever(d, {".guardiao/varredura.py": f.read()})
+            r = subprocess.run([sys.executable, f"{d}/.guardiao/varredura.py", d, "--json"], capture_output=True, text=True)
+            self.assertEqual([a for a in json.loads(r.stdout)["achados"] if "varredura" in a["arquivo"]], [])
+
+    def test_email_dns(self):
+        sys.path.insert(0, S)
+        import verificar_url as v
+        self.assertEqual(v.dominios("www.meuapp.com.br"), ["www.meuapp.com.br", "meuapp.com.br"])
+        self.assertEqual(v.dominios("app.exemplo.com"), ["app.exemplo.com", "exemplo.com"])
+        original = v.txt_dns; self.addCleanup(setattr, v, "txt_dns", original)
+        def checar(zona, host="www.meuapp.com.br"):
+            out = []; v.txt_dns = lambda n: zona if zona is None else zona.get(n, [])
+            v.checar_email(host, lambda s, m: out.append(m)); return out
+        ok = {"meuapp.com.br": ["v=spf1 -all"], "_dmarc.meuapp.com.br": ["v=DMARC1; p=reject; sp=none"]}
+        self.assertEqual(checar(ok), [])
+        self.assertEqual(len(checar({})), 2)
+        self.assertEqual(checar(None), [])                    # sem DNS: não afirma nada
+        self.assertEqual(checar({}, "meuapp.vercel.app"), [])  # domínio da hospedagem
+        self.assertIn("p=none", checar({**ok, "_dmarc.meuapp.com.br": ["v=DMARC1; p=none"]})[0])
+
 
 unittest.main()

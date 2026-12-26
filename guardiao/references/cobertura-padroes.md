@@ -73,10 +73,10 @@ As cinco falhas que este mapa apontava foram resolvidas:
 4. ✅ **API6 Abuso de fluxo:** `apis.md` 7 (compra/cadastro/resgate em massa, com teste de corrida).
 5. ✅ **Mobile:** `mobile.md` (categorias MASVS v2 + como testar pelo MASTG).
 
-Fora da lista original, também entraram: `integracoes-externas.md` (RAG, MCP, APIs, automações — acesso indevido, sobrecarga, uso malicioso), modo `--diff` e `--baseline` no scanner, hooks de CI/pre-commit (`integracoes.md`), consultas de postura do banco (`banco.md` 9) e a convenção de teste de regressão (`governanca.md` 8).
+Fora da lista original, também entraram: `integracoes-externas.md` (RAG, MCP, APIs, automações — acesso indevido, sobrecarga, uso malicioso), modo `--diff` e `--baseline` no scanner, hooks de CI/pre-commit (`integracoes.md`), postura do banco repetida a cada deploy (`banco.md` 9) e a convenção de teste de regressão (`governanca.md` 8).
 
 ## Buracos conhecidos que permanecem (honestidade)
 
-- O scanner é estático e por regex: acha indícios, não prova. SSRF/redirect ficam em "confirmar" porque host dinâmico nem sempre é falha — confirme lendo.
+- O scanner é estático e por regex: acha indícios, não prova. A regra `ssrf` só vê a URL usada direto ou por variável próxima, no mesmo arquivo. SSRF/redirect ficam em "confirmar" porque host dinâmico nem sempre é falha — confirme lendo.
 - Mobile tem referência, mas não ferramenta própria (descompilar/interceptar é manual).
 - Postura do banco e autenticação de e-mail (SPF/DMARC) dependem de acesso ao banco e a DNS; sem eles, ficam como "não verificado".

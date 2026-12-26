@@ -1,6 +1,6 @@
 # Leis e conformidade
 
-Índice: 1 Como analisar · 2 Texto × código · 3 LGPD · 4 Outras regras do Brasil · 4b Crianças, saúde e financeiro · 5 Setores regulados · 6 Leis de outros países · 7 Conteúdo mínimo dos textos · 8 Entrega
+Índice: 1 Como analisar · 2 Texto × código · 3 LGPD · 4 Outras regras do Brasil · 4b Crianças, saúde e financeiro · 4c Reembolso em 7 dias · 5 Setores regulados · 6 Leis de outros países · 7 Conteúdo mínimo dos textos · 8 Entrega
 
 Você não é advogado e isto não é parecer. O seu papel é achar o que o app faz de fato, apontar o que contraria a lei e preparar o que o código resolve. Texto final, base legal duvidosa, contrato e resposta a autoridade: recomende advogado. Nunca escreva "está em conformidade com a LGPD"; escreva o que foi conferido.
 
@@ -29,7 +29,7 @@ Você não é advogado e isto não é parecer. O seu papel é achar o que o app 
 - **Consentimento** só vale livre, separado e revogável com a mesma facilidade; guarde data e versão do texto. Caixa pré-marcada não vale.
 - **Direitos** (art. 18): acesso, correção, exclusão, portabilidade, saber com quem compartilha, revogar. Declaração completa em até 15 dias (art. 19). Prefira botão no app; no mínimo, canal que funciona.
 - **Decisão automatizada** (art. 20): explicar critérios e permitir pedir revisão. Vale para bloqueio, crédito, preço e triagem por IA.
-- **Criança e adolescente** (art. 14): o **melhor interesse** governa tudo. Criança (até 12 anos) exige consentimento **específico e em destaque** de um dos pais ou responsável; adolescente (12 a 18) tem proteção reforçada. Colete o mínimo, não condicione o uso do app ou jogo a dar mais dado que o necessário, não faça perfilamento nem anúncio direcionado e só compartilhe no melhor interesse. Detalhes e o que conferir no código: seção 4b.
+- **Criança e adolescente** (art. 14): o **melhor interesse** governa tudo. Criança (até 12 anos incompletos) exige consentimento **específico e em destaque** de um dos pais ou responsável; adolescente (12 a 18) tem proteção reforçada. Colete o mínimo, não condicione o uso do app ou jogo a dar mais dado que o necessário, não faça perfilamento nem anúncio direcionado e só compartilhe no melhor interesse. Detalhes e o que conferir no código: seção 4b.
 - **Fim do uso** (arts. 15 e 16): apagar, salvo obrigação legal (fiscal, defesa em processo). Separe o que fica e diga por quê.
 - **Fornecedores** (art. 39): contrato de tratamento de dados (DPA) com cada um.
 - **Transferência internacional** (arts. 33 a 36, Resolução CD/ANPD 19/2024): banco, hospedagem, IA e e-mail fora do Brasil contam. A União Europeia foi reconhecida como adequada (Resolução CD/ANPD 32/2026). Para outros países, inclusive EUA, o caminho usual são as **cláusulas-padrão da ANPD, sem alteração**; confira se o DPA do fornecedor as inclui. Diga na política o país, a finalidade e o mecanismo.
@@ -45,9 +45,9 @@ Você não é advogado e isto não é parecer. O seu papel é achar o que o app 
 | **Marco Civil** (Lei 12.965/2014, Decreto 8.771/2016) | Todo app de empresa | Guardar registro de acesso (IP, data, hora) por **6 meses**, em sigilo (art. 15); entregar só com ordem judicial. Não guardar mais que o necessário |
 | Marco Civil, conteúdo de terceiros (STF, Temas 987 e 533; Decreto 12.975/2026) | Usuário publica, comenta ou anuncia | Canal de denúncia, análise com decisão explicada e contestação, prova guardada. As obrigações variam com o tipo e o porte, e o decreto é questionado no STF: confirme |
 | **CDC** (Lei 8.078/1990) | Venda a consumidor; também pequena empresa vulnerável | Oferta cumprida, preço total antes de pagar, cláusula que limita direito em destaque (art. 54), sem dificultar cancelamento |
-| **Arrependimento** (CDC art. 49) | Compra pela internet | 7 dias, devolução **integral** e sem justificar. Limitar quantas vezes ou só à última compra é arriscado: trate abuso caso a caso |
+| **Arrependimento** (CDC art. 49) | Compra pela internet, inclusive **produto digital** | 7 dias, devolução **integral** e sem justificar. Limitar quantas vezes ou só à última compra é arriscado: trate abuso caso a caso. Detalhes na seção 4c |
 | **Decreto 7.962/2013** | Venda pela internet | Nome, **CNPJ/CPF, endereço** e contato fáceis de achar; resumo do contrato antes de pagar; confirmação do pedido; arrependimento pela mesma ferramenta da compra |
-| Renovação automática | Assinatura | Opção desmarcada, valor e data claros, aviso antes de cobrar, cancelar no próprio app. Há projetos de lei sobre aviso e cancelamento facilitado e lei estadual (RJ 11.134/2026) |
+| Renovação automática | Assinatura | Opção desmarcada, valor e data claros, aviso antes de cobrar, cancelar no próprio app. Lei estadual RJ 11.134/2026. O **PL 4734/2024** (cancelamento imediato, aviso de 30 dias em renovação de 12 meses ou mais, aviso de 3 dias antes do fim do teste grátis) passou na Câmara em dezembro de 2026 e foi ao Senado: **ainda não é lei**, mas já vale construir assim |
 | **ECA Digital** (Lei 15.211/2025, Decreto 12.880/2026), em vigor desde 17/03/2026 | App voltado a menores **ou de acesso provável** por eles | Idade verificada de forma confiável para conteúdo impróprio (autodeclaração não basta), proteção por padrão, supervisão dos pais, sem perfilamento para anúncio, sem caixa de recompensa. Multa até R$ 50 milhões por infração |
 | **Acessibilidade** (LBI, Lei 13.146/2015, art. 63) | Site de empresa no Brasil | Teclado, contraste, rótulos, leitor de tela; referência ABNT NBR 17225 (web, baseada na WCAG 2.2) |
 | **Nota fiscal** | Cobrou, emite | NFS-e de padrão nacional; para ME/EPP do Simples desde 01/11/2026. Peça confirmação ao contador e guarde os dados fiscais mesmo após exclusão da conta |
@@ -70,6 +70,26 @@ Três públicos/dados em que o erro dói mais e a lei cobra mais. Para cada um: 
 ### Financeiro
 - **Base:** não entra no rol "sensível" do art. 11, mas é **alto risco** e pesa em incidente. Sigilo bancário (LC 105/2001); Cadastro Positivo e score de crédito (Lei 12.414/2011 — o titular pode saber e **contestar**); Open Finance (consentimento específico, seção 5); cartão de pagamento cai no **PCI DSS** (`governanca.md` 5); negar crédito/limite por decisão automatizada aciona a LGPD art. 20 (explicar e permitir revisão).
 - **Conferir no código:** **nunca guardar cartão completo nem CVV** (tokenize no provedor); autenticação forte e 2FA para mover dinheiro, trocar conta de recebimento ou chave Pix; dado bancário criptografado e fora de log; score/crédito explicável e contestável; **nunca pedir a senha do banco** do usuário (Open Finance é por instituição autorizada); limites e registro em toda transação (liga em `abuso-limites.md`, `incidentes-monitoramento.md`).
+
+## 4c. Reembolso em 7 dias, inclusive de produto digital
+**A lei:** CDC (Lei 8.078/1990), **art. 49**: em contratação fora do estabelecimento, o consumidor desiste em 7 dias da assinatura ou do recebimento do produto **ou serviço**, e recebe de volta o que pagou, a qualquer título, de imediato e atualizado. O **Decreto 7.962/2013, art. 5º** aplica isso ao comércio eletrônico. Não há lei separada para produto digital: curso, e-book, software, crédito e assinatura entram pela regra geral.
+
+**O que o Decreto exige (art. 5º), e o app precisa cumprir:** informar de forma clara como desistir; aceitar pela **mesma ferramenta da compra**; cancelar os contratos acessórios sem custo; avisar de imediato o banco ou a administradora do cartão para não lançar ou estornar; mandar **confirmação imediata** do pedido.
+
+**O que é discutido:** a lei não traz exceção para conteúdo já acessado, mas há decisões nos dois sentidos quando o comprador recebeu ou consumiu tudo, e sobre o prazo começar só quando o acesso funciona. Não escreva que "produto digital não tem reembolso" nem que o reembolso é garantido em qualquer caso. O padrão mais seguro é **devolver 100% dentro dos 7 dias**. Recusar por uso integral é decisão para advogado, com prova do consumo.
+
+**Não confunda:** arrependimento (7 dias, sem motivo) ≠ defeito ou serviço não entregue (CDC arts. 18 a 20 e 26, outros prazos) ≠ garantia comercial maior dada pelo vendedor, que obriga (art. 30). Compra entre empresas nem sempre é relação de consumo. Venda pela App Store ou Google Play: o estorno passa pela loja, mas o app precisa reagir a ele.
+
+**Conferir no texto:** cláusula "não reembolsável" ou "ao acessar você renuncia aos 7 dias" (cláusula que tira reembolso previsto no CDC é nula, art. 51, II); taxa ou multa descontada; exigência de motivo; crédito na loja no lugar do dinheiro.
+
+**Conferir no código:**
+- Botão de desistir na área da compra, sem obrigar a falar com atendente; protocolo e data gravados **no servidor**.
+- Prazo calculado no servidor, no fuso do Brasil, a partir da compra **ou da liberação do acesso, o que for mais tarde**. O pedido feito no sétimo dia vale, mesmo processado depois.
+- Estorno integral pela API do provedor, com chave de idempotência; soma dos estornos nunca maior que o pago; dois cliques não estornam duas vezes.
+- Só o dono da compra pede. Dinheiro volta ao **meio original**, nunca a uma chave Pix digitada na hora: é o golpe clássico com conta invadida.
+- Depois do estorno: cancela a renovação, encerra o acesso, desfaz comissão de afiliado e trata a nota fiscal com o contador.
+- Abuso (comprar, baixar tudo e devolver em série): registre o consumo, limite download em massa e analise caso a caso; não bloqueie o direito de todos.
+- **Testes:** dia 7, dia 8, clique duplo, pedido de outro usuário, compra com cupom, parcelada, no Pix, e webhook de estorno repetido.
 
 ## 5. Setores regulados
 Se o app entra aqui, avise **antes** de construir: pode exigir autorização, não só ajuste.

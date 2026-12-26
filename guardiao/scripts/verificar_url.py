@@ -45,35 +45,54 @@ def pegar(url, seguir=True, cab=None):
     return r.status if hasattr(r, "status") else r.code, r.headers, corpo, r.geturl() if hasattr(r, "geturl") else url
 
 
+# Sufixos em que qualquer um registra: "meuapp.com.br" é o domínio, "com.br" não.
+SUFIXO2 = {"com", "net", "org", "gov", "edu", "co", "ac", "app", "dev", "eco", "ind", "art", "blog", "adv", "med", "tec"}
+HOSPEDAGEM = (".vercel.app", ".netlify.app", ".pages.dev", ".workers.dev", ".github.io", ".web.app", ".firebaseapp.com",
+              ".onrender.com", ".fly.dev", ".up.railway.app", ".herokuapp.com", ".lovable.app", ".supabase.co")
+
+
 def txt_dns(nome):
-    """Registros TXT de um nome, via nslookup/dig se existir. Best-effort: nunca levanta erro."""
+    """Registros TXT via dig/nslookup. None = não deu para consultar; [] = consultou e não há."""
     exe = shutil.which("dig") or shutil.which("nslookup")
     if not exe:
-        return None  # sem resolvedor: não dá para afirmar nada
-    cmd = ([exe, "+short", "TXT", nome] if exe.endswith("dig") else [exe, "-type=TXT", nome])
+        return None
+    dig = os.path.basename(exe) == "dig"
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=8)
+        r = subprocess.run([exe, "+noall", "+comments", "+answer", "TXT", nome] if dig else [exe, "-type=TXT", nome],
+                           capture_output=True, text=True, timeout=8)
     except (OSError, subprocess.SubprocessError):
         return None
-    txts = re.findall(r'"([^"]*)"', r.stdout)
-    return txts if txts else [l for l in r.stdout.splitlines() if "=spf1" in l or "DMARC" in l]
+    saida = r.stdout + r.stderr
+    if re.search(r"timed out|SERVFAIL|REFUSED|no servers|communications error", saida) or (dig and r.returncode):
+        return None
+    # Um registro longo vem partido em vários trechos entre aspas na mesma linha.
+    return ["".join(q) for q in (re.findall(r'"([^"]*)"', l) for l in saida.splitlines()) if q]
+
+
+def dominios(host):
+    """Do host até o domínio registrável, sem chegar a 'com.br'."""
+    p = host.lower().strip(".").split(".")
+    minimo = 3 if len(p) >= 3 and len(p[-1]) == 2 and p[-2] in SUFIXO2 else 2
+    return [".".join(p[i:]) for i in range(len(p) - minimo + 1)]
 
 
 def checar_email(host, add):
-    """Dica de autenticação de e-mail do domínio (SPF/DMARC). Best-effort e aproximado."""
-    partes = host.split(".")
-    dominio = ".".join(partes[-2:]) if len(partes) >= 2 else host
-    spf = txt_dns(dominio)
-    if spf is None:
-        return  # sem resolvedor DNS aqui: confira à mão no domínio que envia e-mail
-    if not any("v=spf1" in t for t in spf):
-        add("CONFIRMAR", f"Sem SPF em {dominio}: facilita falsificar e-mail seu (confirme no domínio que envia)")
-    dmarc = txt_dns("_dmarc." + dominio) or []
-    pol = next((t for t in dmarc if "v=DMARC1" in t), "")
+    """SPF e DMARC do domínio do site. Aproximado: o e-mail pode sair de outro domínio."""
+    if re.fullmatch(r"[\d.]+|.*:.*", host) or host.endswith(HOSPEDAGEM) or "." not in host:
+        return
+    nomes = dominios(host)
+    spf = [txt_dns(d) for d in nomes]
+    dmarc = [txt_dns("_dmarc." + d) for d in nomes]
+    if None in spf or None in dmarc:
+        print("SPF/DMARC não verificados: consulta DNS indisponível aqui.")
+        return
+    if not any(t.lower().startswith("v=spf1") for r in spf for t in r):
+        add("CONFIRMAR", f"Sem SPF em {nomes[-1]}: facilita falsificar e-mail seu (confirme no domínio que envia)")
+    pol = next((t for r in dmarc for t in r if t.lower().startswith("v=dmarc1")), "")
     if not pol:
-        add("CONFIRMAR", f"Sem DMARC em {dominio}: sem política contra falsificação de e-mail")
-    elif re.search(r"p=none", pol):
-        add("BAIXA", f"DMARC em {dominio} com p=none (só monitora, não bloqueia falsificação)")
+        add("CONFIRMAR", f"Sem DMARC em {nomes[-1]}: sem política contra falsificação de e-mail")
+    elif re.search(r"(?i);\s*p\s*=\s*none", pol):
+        add("BAIXA", f"DMARC em {nomes[-1]} com p=none (só monitora, não bloqueia falsificação)")
 
 
 def main():

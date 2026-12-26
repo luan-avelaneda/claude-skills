@@ -16,6 +16,7 @@ negócio e configuração de painel não aparecem aqui). Segredos saem mascarado
 """
 import argparse
 import base64
+import collections
 import hashlib
 import json
 import os
@@ -135,6 +136,9 @@ R = [
     ("ssrf", "confirmar", "Requisição a URL que pode vir do usuário (SSRF)",
      r"""(?i)\b(?:fetch|axios(?:\.(?:get|post|put|delete|request))?|got|superagent|needle|requests\.(?:get|post|put|delete|head|request)|httpx\.(?:get|post|client|request)|urllib\.request\.urlopen|urlopen)\(\s*(?:`[^`]*\$\{\s*(?:req|request|ctx|params|query|url|input|target|dest|redirect|webhook|callback)|(?:req|request|ctx)\.(?:query|body|params)|searchParams\.get\()""",
      CODIGO, "Se o host vier do usuário, pode acessar rede interna ou metadados de nuvem; valide contra lista de destinos."),
+    ("ssrf", "confirmar", "URL do usuário guardada em variável e depois requisitada (SSRF)",
+     r"""(?i)\b(\w+)\s*=\s*(?:await\s+)?(?:(?:req|request|ctx)\.(?:query|body|params)\b|[\w.]*searchParams\.get\()[^\n]*\n(?:[^\n]*\n){0,15}?[^\n]*\b(?:fetch|axios(?:\.\w+)?|got|urlopen|requests\.\w+|httpx\.\w+)\(\s*\1\b""",
+     CODIGO, "Confirme se há lista de destinos permitidos entre a leitura e a chamada."),
     ("redirect-aberto", "confirmar", "Redirecionamento para destino vindo do usuário (open redirect)",
      r"""(?i)\b(?:res|reply|resp|c)\.redirect\(\s*(?:req(?:uest)?|ctx)\.(?:query|body|params|url)\b|\bsendRedirect\(\s*(?:req(?:uest)?|ctx)\.|\bredirect\(\s*(?:req(?:uest)?|ctx)\.(?:query|body|params)\b""",
      CODIGO, "Leva a vítima a um site de phishing com a sua marca; só redirecione para caminhos internos ou lista fixa."),
@@ -244,7 +248,7 @@ def limpar(linha):
 
 def git(raiz, *args):
     try:
-        r = subprocess.run(["git", "-C", raiz, *args], capture_output=True, text=True, errors="replace")
+        r = subprocess.run(["git", "-C", raiz, "-c", "core.quotepath=off", *args], capture_output=True, text=True, errors="replace")
         return r.stdout if r.returncode == 0 else None
     except FileNotFoundError:
         return None
@@ -256,15 +260,27 @@ def impressao(a):
     return hashlib.sha1(base.encode("utf-8")).hexdigest()[:16]
 
 
+def ler_baseline(arq):
+    """Lista de achados aceitos. Arquivo ausente ou quebrado = nada aceito (nunca esconde por engano)."""
+    if not os.path.exists(arq):
+        return []
+    try:
+        with open(arq, encoding="utf-8") as f:
+            return [x for x in json.load(f)["aceitos"] if x.get("fp")]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        print(f"AVISO: não consegui ler o baseline {arq}; nada foi ignorado.", file=sys.stderr)
+        return []
+
+
 def arquivos_mudados(raiz, base):
     """Caminhos relativos mudados. base=None → working tree (staged + não-staged + novos)."""
     partes = []
     if base:
-        partes.append(git(raiz, "diff", "--name-only", f"{base}...HEAD"))
-        partes.append(git(raiz, "diff", "--name-only", base))  # também mudanças ainda não commitadas
+        partes.append(git(raiz, "diff", "--relative", "--name-only", f"{base}...HEAD"))
+        partes.append(git(raiz, "diff", "--relative", "--name-only", base))  # também mudanças ainda não commitadas
     else:
-        partes.append(git(raiz, "diff", "--name-only"))                         # não-staged
-        partes.append(git(raiz, "diff", "--cached", "--name-only"))             # staged
+        partes.append(git(raiz, "diff", "--relative", "--name-only"))               # não-staged
+        partes.append(git(raiz, "diff", "--relative", "--cached", "--name-only"))   # staged
         partes.append(git(raiz, "ls-files", "--others", "--exclude-standard"))  # arquivos novos
     if all(p is None for p in partes):
         return None  # git indisponível ou não é repositório
@@ -288,6 +304,9 @@ class Varredura:
         # puladas, pois dependem de arquivos que podem estar fora do diff.
         self.apenas = apenas
         self.diff = apenas is not None
+        # O próprio scanner copiado para o projeto casa com as próprias regras.
+        self.ignorar = {os.path.realpath(__file__)}
+        self.sem_teto = False  # com baseline, lista todas as ocorrências (senão a 6ª some)
 
     def add(self, regra, sev, titulo, arq, linha=0, trecho="", porque=""):
         self.achados.append(dict(regra=regra, severidade=sev, titulo=titulo, arquivo=arq,
@@ -304,6 +323,8 @@ class Varredura:
                         "_headers", ".gitignore", ".htaccess", "Caddyfile", "Procfile", "Gemfile"):
                     rel = os.path.relpath(p, self.raiz).replace(os.sep, "/")
                     if self.apenas is not None and rel not in self.apenas:
+                        continue
+                    if os.path.realpath(p) in self.ignorar:
                         continue
                     yield p, rel
 
@@ -370,7 +391,7 @@ class Varredura:
             if rid == "debug-ligado" and env and not no_git:
                 continue
             for i, m in enumerate(rx.finditer(t)):
-                if i == 5:
+                if i == 5 and not self.sem_teto:
                     self.add(rid, sev, tit + " (mais ocorrências no arquivo)", rel)
                     break
                 n, tr = ln(m.start())
@@ -503,31 +524,41 @@ def main():
         apenas = arquivos_mudados(o.caminho, o.diff or None)
         if apenas is None:
             a.error("--diff exige um repositório git (git não encontrado ou pasta sem git).")
+    if o.gravar_baseline and o.diff is not None:
+        a.error("--gravar-baseline precisa da varredura completa; tire o --diff.")
     v = Varredura(o.caminho, apenas=apenas)
+    for arq in (o.baseline, o.gravar_baseline):
+        if arq:
+            v.ignorar.add(os.path.realpath(arq))
+            v.sem_teto = True
     v.rodar()
     if o.historico and not v.historico():
         print("AVISO: não foi possível ler o histórico do git.", file=sys.stderr)
 
     if o.gravar_baseline:
-        dados = {"aceitos": [dict(fp=impressao(x), regra=x["regra"], arquivo=x["arquivo"],
-                                  trecho=x["trecho"], justificativa="") for x in v.achados]}
+        antigas = {x["fp"]: x.get("justificativa", "") for x in ler_baseline(o.gravar_baseline)}
+        dados = {"aceitos": [dict(fp=impressao(x), severidade=x["severidade"], regra=x["regra"], arquivo=x["arquivo"],
+                                  trecho=x["trecho"], justificativa=antigas.get(impressao(x), "")) for x in v.achados]}
         with open(o.gravar_baseline, "w", encoding="utf-8") as f:
             json.dump(dados, f, ensure_ascii=False, indent=1)
-        print(f"baseline com {len(v.achados)} achados gravada em {o.gravar_baseline}. "
-              "Edite cada 'justificativa' dizendo por que é aceitável.", file=sys.stderr)
+        print(f"baseline com {len(v.achados)} achados gravada em {o.gravar_baseline}. Escreva em 'justificativa' por que "
+              "cada um é aceitável; achado crítico sem justificativa continua alarmando.", file=sys.stderr)
         return
 
     suprimidos = 0
-    if o.baseline and os.path.exists(o.baseline):
-        try:
-            with open(o.baseline, encoding="utf-8") as f:
-                fps = {x.get("fp") for x in json.load(f).get("aceitos", [])}
-        except (OSError, ValueError):
-            print(f"AVISO: não consegui ler o baseline {o.baseline}; nada foi ignorado.", file=sys.stderr)
-            fps = set()
-        antes = len(v.achados)
-        v.achados = [x for x in v.achados if impressao(x) not in fps]
-        suprimidos = antes - len(v.achados)
+    if o.baseline:
+        # Conta ocorrências: aceitar uma linha não aceita uma segunda cópia dela.
+        saldo = collections.Counter(x["fp"] for x in ler_baseline(o.baseline)
+                                    if x.get("severidade") != "critica" or str(x.get("justificativa") or "").strip())
+        restam = []
+        for x in v.achados:
+            fp = impressao(x)
+            if saldo[fp] > 0:
+                saldo[fp] -= 1
+                suprimidos += 1
+            else:
+                restam.append(x)
+        v.achados = restam
 
     v.achados.sort(key=lambda x: ORDEM[x["severidade"]])
     if o.json:

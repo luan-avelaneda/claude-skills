@@ -19,6 +19,8 @@ Gere a baseline uma vez e **edite as justificativas** dos achados que já são a
 python3 .guardiao/varredura.py . --gravar-baseline .guardiao/baseline.json
 ```
 
+Achado **crítico** (chave, `.env` versionado) só é ignorado se a justificativa estiver preenchida. Uma segunda cópia da mesma linha volta a alarmar. Trechos com segredo ficam mascarados; por isso, trocar uma chave falsa por outra verdadeira na mesma linha pode passar: mantenha também o gitleaks. Regravar preserva as justificativas.
+
 Versione `.guardiao/baseline.json`. Sem baseline, a defesa repete os mesmos alarmes e vira ruído ignorado.
 
 ## 3. Pre-commit (rápido, antes de cada commit)
