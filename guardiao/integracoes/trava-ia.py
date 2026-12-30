@@ -294,6 +294,12 @@ def banco(nome, args, a):
 def pacotes(nome, args, a, fundo):
     if nome in {"npm", "pnpm", "yarn", "bun", "cargo", "twine"} and args[:1] and args[0] in {"publish", "unpublish", "upload"} and "--dry-run" not in a:
         pergunta("Publica (ou retira) um pacote que qualquer pessoa pode baixar.")
+    # atalhos do package.json: o comando perigoso fica lá dentro, então vale o nome do atalho
+    if nome in {"npm", "pnpm", "yarn", "bun"}:
+        nomes = [x for x in args if not x.startswith("-")]
+        atalho = nomes[1] if nomes[:1] and nomes[0] in {"run", "run-script"} and len(nomes) > 1 else nomes[0] if nomes and nome != "npm" else ""
+        if re.search(r"(?:^|[:_-])(?:deploy|publish|publicar|release)(?:$|[:_-])", atalho, re.I) and "--dry-run" not in a:
+            pergunta(f"O atalho '{atalho}' parece publicar no ar, para os seus usuários.")
     # npx/pnpm dlx/yarn/bun x <programa>: olhar o programa que vai rodar
     i = 0 if nome in RODA_PACOTE else 1 if args[:1] and args[0] in {"exec", "dlx", "x"} else None
     if i is None and nome in {"pnpm", "yarn", "bun"} and args and re.sub(r"@.*", "", args[0]) in {"supabase", "wrangler", "vercel", "prisma", "drizzle-kit", "netlify", "firebase"}:
