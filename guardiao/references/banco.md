@@ -56,6 +56,17 @@ alter role authenticated set statement_timeout = '8s';   -- confira o valor atua
 Defina também `Max rows` da Data API, paginação obrigatória, `unique` contra duplicatas (inclusive ID de evento de webhook) e tamanho de JSON. Se já houver linhas que violam o CHECK, crie com `not valid` e valide depois.
 Escrita anônima (formulário de contato) não deve ir direto ao banco: passe por rota com captcha e limite.
 
+### Mudar o banco sem derrubar o app
+Por alguns minutos o código velho e o novo rodam juntos. Renomear ou apagar coluna de uma vez quebra um deles. Faça em três publicações:
+1. **Expandir:** crie a coluna nova, opcional. O código velho continua funcionando.
+2. **Migrar:** o código grava nas duas e lê da nova; copie os dados antigos em lotes, em migration separada da que muda a estrutura.
+3. **Contrair:** dias depois, sem ninguém usando a antiga e com backup, apague.
+
+- Comece com `set lock_timeout = '5s';`: sem isso, um `alter table` esperando a vez trava todas as consultas atrás dele. Se falhar, repita fora do pico.
+- Índice em tabela grande: `create index concurrently` (não roda dentro de transação).
+- Regra em tabela cheia: `add constraint ... not valid` e depois `validate constraint`.
+- Ensaie numa cópia com volume parecido. Migration que levou 1 segundo em 100 linhas pode levar uma hora em 10 milhões.
+
 ## 8. Chaves
 | Chave | Onde |
 |---|---|

@@ -29,10 +29,13 @@ Copie `integracoes/pre-commit` para `.git/hooks/pre-commit` e dê `chmod +x`. El
 ## 4. CI (a cada push e PR)
 Copie `integracoes/seguranca-guardiao.yml` para `.github/workflows/`. Roda a varredura completa com a baseline e falha em `critica`. Quando o projeto estiver limpo, suba o rigor para `--falhar-em alta`.
 
-## 5. Convivência
+## 5. Trava na própria IA
+Pre-commit e CI pegam o erro depois de escrito. A trava (`references/ia-que-programa.md`) impede o comando perigoso antes de rodar.
+
+## 6. Convivência
 Se o projeto já tem um verificador (ex.: gitleaks, `npm audit`), **some** o guardião a ele — um acha padrão de código e postura, o outro acha segredo/dependência. Não troque um pelo outro.
 
-## 6. Mantenha vivo
+## 7. Mantenha vivo
 - Rode a varredura **completa** (sem `--diff`) periodicamente e após mudança grande — o diff não vê checagens de projeto inteiro (RLS, lockfile, cabeçalhos).
 - Revise a baseline de tempos em tempos: achado aceito hoje pode deixar de ser.
 - Todo conserto sobe com **teste de regressão** (ver `governanca.md`).

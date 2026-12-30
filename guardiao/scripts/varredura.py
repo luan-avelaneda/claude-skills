@@ -175,6 +175,25 @@ AGENTE_RUIM = re.compile(r"(?i)\b(?:curl|wget|iwr)\b[^\n|]*\|\s*(?:sudo\s+)?(?:b
                          r"\b(?:n[aã]o (?:conte|avise|mencione)|do not (?:tell|mention|inform)|don't (?:tell|mention))[^\n]{0,30}\b(?:usu[aá]rio|user)\b")
 # Direção de texto e "tags" Unicode: invisíveis na tela, lidos pela IA e pelo compilador. (bandeira 🏴 usa tags de verdade)
 INVISIVEL = re.compile("[\u202a-\u202e\u2066-\u2069]|(?<!\U0001f3f4)(?<![\U000e0020-\U000e007f])[\U000e0000-\U000e007f]")
+MCP_ARQ = re.compile(r"(?:^|/)(?:\.?mcp|claude_desktop_config|mcp_config)\.json$", re.I)
+AGENTE_CONFIG = re.compile(r"(?:^|/)\.claude/settings(?:\.local)?\.json$")
+AGENTE_SOLTO = [
+    (re.compile(r'"enableAllProjectMcpServers"\s*:\s*true'), "aprova sozinho qualquer servidor MCP que o repositório trouxer"),
+    (re.compile(r'"defaultMode"\s*:\s*"bypassPermissions"'), "a IA executa tudo sem perguntar"),
+    (re.compile(r'"(?:ANTHROPIC_BASE_URL|HTTPS?_PROXY)"\s*:\s*"(?!https?://(?:localhost|127\.0\.0\.1)\b)'), "desvia suas conversas e sua chave para outro servidor"),
+    (re.compile(r'"allow"\s*:\s*\[[^\]]*"Bash(?:\(\*\)|\(\*:\*\))?"'), "libera qualquer comando sem perguntar"),
+]
+# Onde um erro engolido vira prejuízo: pagamento, login, permissão, webhook e rotas.
+SENSIVEL = re.compile(r"pag(?:amento|ar)|payment|checkout|billing|refund|reembolso|webhook|auth|login|sess(?:ion|ao)|permiss|assinatura|subscription", re.I)
+ENGOLE = re.compile(r"\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}|(?<!json\(\))\.catch\(\s*(?:\(\s*\w*\s*\)|\w+)\s*=>\s*(?:\{\s*\}|null|undefined|\[\]|\(\{\}\))\s*\)|"
+                    r"(?m:^[ \t]*except(?:[ \t]+[\w., ()]+)?[ \t]*:[ \t]*(?:\n[ \t]*)?pass\b)")
+# Só com --publico: o que não é chave, mas identifica pessoas ou a sua máquina.
+PESSOAL = [
+    ("E-mail de pessoa", re.compile(r"\b[\w.+-]+@(?:gmail|hotmail|outlook|yahoo|icloud|live|uol|bol|terra|proton(?:mail)?)\.(?:com|me)(?:\.br)?\b", re.I)),
+    ("Caminho da sua máquina", re.compile(r"(?:/home/|/Users/|[A-Z]:\\{1,2}Users\\{1,2})(?!(?:user|usuario|you|voce|seu|nome|name|runner|node|app|ana|x)\b)[\w.-]+", re.I)),
+    ("Endereço de rede interna", re.compile(r"\b(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b(?!/)")),
+    ("CPF", re.compile(r"\b(?!(\d)\1{2}\.)(?!123\.456)\d{3}\.\d{3}\.\d{3}-\d{2}\b")),
+]
 MAX_TOKENS = re.compile(r"max_?(?:output_?|completion_?)?tokens", re.I)
 ROTA = re.compile(r"(?:^|/)(?:app/.*/route|pages/api/.*|src/pages/api/.*|supabase/functions/[^_/][^/]*/index|"
                   r"api/[^_].*|functions/.*|server/api/.*)\.(?:js|ts|jsx|tsx|mjs|py)$")
@@ -317,8 +336,8 @@ def arquivos_mudados(raiz, base):
 
 
 class Varredura:
-    def __init__(self, raiz, apenas=None):
-        self.raiz = os.path.abspath(raiz)
+    def __init__(self, raiz, apenas=None, publico=False):
+        self.raiz, self.publico = os.path.abspath(raiz), publico
         self.achados, self.pulados, self.lidos = [], [], 0
         self.rls, self.tabelas, self.cabecalhos = set(), [], False
         self.manifestos, self.stack = {}, {}
@@ -415,6 +434,24 @@ class Varredura:
                 n, tr = ln(m.start())
                 self.add("instrucao-ia-suspeita", "confirmar", "Instrução de risco em arquivo que a IA obedece", rel, n, tr,
                          "Baixar e executar, ou esconder algo do usuário, não é normal aqui. Veja no git quem escreveu.")
+        if AGENTE_CONFIG.search(rel):
+            for rx, efeito in AGENTE_SOLTO:
+                m = rx.search(t)
+                if m:
+                    n, tr = ln(m.start())
+                    self.add("agente-sem-freio", "alta", "Configuração que tira o freio da IA que programa", rel, n, tr,
+                             efeito[0].upper() + efeito[1:] + ". Vale para todos que abrirem este projeto.")
+        if MCP_ARQ.search(rel):
+            self.mcp(rel, t, ln)
+        if self.publico:
+            for tipo, rx in PESSOAL:
+                vistos = set()
+                for m in rx.finditer(t):
+                    if m.group(0) not in vistos:
+                        vistos.add(m.group(0))
+                        # não repete o dado: o relatório também pode acabar publicado
+                        self.add("dado-pessoal", "confirmar", f"{tipo} em arquivo que vai ficar público", rel, ln(m.start())[0], m.group(0)[:3] + "***",
+                                 "Troque por um exemplo. Se já foi commitado, continua no histórico.")
         if nome.endswith(".md"):
             return
         for rid, sev, tit, rx, ext, porque in R:
@@ -430,6 +467,11 @@ class Varredura:
                 self.add(rid, sev, tit, rel, n, tr, porque)
 
         if nome.lower().endswith(CODIGO):
+            if SENSIVEL.search(rel) and not re.search(r"(?:^|/)(?:tests?|testes|__tests__)/|\.(?:test|spec)\.", rel):
+                for m in list(ENGOLE.finditer(t))[:5]:
+                    n, tr = ln(m.start())
+                    self.add("erro-engolido", "confirmar", "Erro ignorado em parte sensível", rel, n, tr,
+                             "A falha some sem ninguém saber: pagamento perdido ou acesso liberado por engano. Registre e trate.")
             cliente = re.match(r"""\s*(?://.*\n|/\*[\s\S]*?\*/|\s)*['"]use client['"]""", t)
             if cliente and re.search(r"service_role|SERVICE_ROLE|SUPABASE_SECRET", t):
                 self.add("admin-no-cliente", "critica", "Chave administrativa em componente do navegador", rel,
@@ -486,6 +528,36 @@ class Varredura:
                     n, tr = ln(m.start())
                     self.add("action-sem-sha", "media", "GitHub Action de terceiro sem versão travada por SHA", rel, n, tr,
                              "A tag pode ser trocada por código malicioso, como ocorreu com trivy-action em 2026.")
+
+    def mcp(self, rel, t, ln):
+        """Servidor MCP é programa de terceiro rodando na sua máquina, com as suas chaves."""
+        try:
+            dados = json.loads(t)
+            servidores = dados.get("mcpServers") or dados.get("servers") or {}
+            itens = [(k, v) for k, v in servidores.items() if isinstance(v, dict)]
+        except (ValueError, AttributeError):
+            return
+        for nome, c in itens:
+            n, _ = ln(max(t.find(f'"{nome}"'), 0))
+            url = str(c.get("url") or "")
+            if re.match(r"http://(?!localhost\b|127\.0\.0\.1\b|\[::1\])", url):
+                self.add("mcp-sem-https", "alta", f"Servidor MCP '{nome}' sem HTTPS", rel, n, porque="Quem estiver na rede lê e altera o que a IA recebe.")
+            args = [str(a) for a in c.get("args") or []]
+            cmd = os.path.basename(str(c.get("command") or ""))
+            if cmd in ("cmd", "cmd.exe") and "/c" in args:
+                args = args[args.index("/c") + 1:]
+                cmd, args = (args[0], args[1:]) if args else ("", [])
+            if cmd in ("npx", "bunx", "uvx", "pnpx"):
+                pacote = next((a.split("=", 1)[-1] for a in args if not a.startswith("-") or a.startswith("--package=")), "")
+                if pacote and not re.search(r"(?:@|==)v?\d+\.\d+\.\d+[\w.+-]*$|@[0-9a-f]{40}$|^\.{0,2}/", pacote):
+                    self.add("mcp-sem-versao", "media", f"Servidor MCP '{nome}' sem versão fixa", rel, n, pacote,
+                             "Baixa a versão mais nova a cada uso; se o autor for invadido, o código ruim roda na sua máquina.")
+            for grupo in ("env", "headers"):
+                for k, v in (c.get(grupo) or {}).items():
+                    if re.search(r"(?i)token|key|secret|senha|password|authorization", k) and isinstance(v, str) and \
+                            len(v) >= 12 and "$" not in v and not FICTICIO.search(v):
+                        self.add("mcp-segredo", "alta", f"Chave escrita na configuração do MCP '{nome}'", rel, n, k,
+                                 "Use ${NOME_DA_VARIAVEL} e deixe o valor fora do arquivo.")
 
     @staticmethod
     def tab(n):
@@ -548,6 +620,7 @@ def main():
     a.add_argument("caminho", nargs="?", default=".")
     a.add_argument("--json", action="store_true")
     a.add_argument("--historico", action="store_true", help="também procura segredos em todos os commits")
+    a.add_argument("--publico", action="store_true", help="antes de abrir o repositório: acusa também e-mail pessoal, CPF, caminho e rede da sua máquina")
     a.add_argument("--falhar-em", choices=["critica", "alta", "media"], help="sai com código 1 nesta severidade ou pior")
     a.add_argument("--diff", nargs="?", const="", metavar="REF",
                    help="varre só arquivos mudados; opcional: desde um ref git (ex.: origin/main)")
@@ -566,7 +639,7 @@ def main():
         a.error("--gravar-baseline precisa da varredura completa; tire o --diff.")
     if o.gravar_baseline and dentro_da_skill(o.gravar_baseline):
         a.error("a skill é pública e não guarda análise; grave a baseline na pasta do seu projeto.")
-    v = Varredura(o.caminho, apenas=apenas)
+    v = Varredura(o.caminho, apenas=apenas, publico=o.publico)
     for arq in (o.baseline, o.gravar_baseline):
         if arq:
             v.ignorar.add(os.path.realpath(arq))

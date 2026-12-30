@@ -26,7 +26,7 @@ OWASP A06 (componentes desatualizados) e A08 (integridade de software) — e ten
 - Leia antes de instalar skill, MCP ou modelo de projeto; prefira autor conhecido e versão fixa. Mudança nesses arquivos em PR merece a mesma revisão que mudança no CI.
 - Não abra a IA dentro de Downloads nem de repositório desconhecido com permissão total. Chave de produção não fica na máquina onde ela roda solta.
 - A IA inventa nome de pacote, e criminosos registram esses nomes: confira que existe e quem publica **antes** de instalar.
-- O scanner acusa `texto-invisivel` e `instrucao-ia-suspeita`; ordem maliciosa escrita em linguagem comum só aparece lendo.
+- O scanner acusa `texto-invisivel`, `instrucao-ia-suspeita`, `agente-sem-freio` e os `mcp-*`. Travas e instalação segura: `references/ia-que-programa.md`. Ordem maliciosa escrita em linguagem comum só aparece lendo.
 
 ## Procedência
 - Prefira dependência com repositório público, releases assinadas e SBOM quando houver. Para o que você publica, gere SBOM (CycloneDX/Syft) e, se der, proveniência (SLSA).

@@ -26,6 +26,8 @@ EXPOSTOS = {
     "/.env.production": r"(?m)^\s*[A-Z][A-Z0-9_]+\s*=", "/.git/HEAD": r"^ref: refs/|^[0-9a-f]{40}\s*$",
     "/.git/config": r"\[core\]", "/backup.sql": r"(?i)create table|insert into", "/dump.sql": r"(?i)create table|insert into",
     "/phpinfo.php": r"PHP Version", "/.DS_Store": r"Bud1",
+    "/.npmrc": r"_authToken\s*=", "/.aws/credentials": r"(?i)aws_secret_access_key", "/.mcp.json": r'"mcpServers"',
+    "/docker-compose.yml": r"(?m)^services:", "/.vscode/sftp.json": r'"(?:password|privateKeyPath)"',
 }
 
 

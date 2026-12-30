@@ -51,3 +51,10 @@ Ao corrigir, explique em duas frases o padrão, para não se repetir. Se a falha
 
 ## 8. Todo conserto sobe com teste de regressão
 Corrigiu uma falha? Escreva um teste que **falha sem o conserto e passa com ele**, e deixe no código. É o que impede a falha de voltar no próximo refactor — a diferença entre "consertei hoje" e "fica consertado". Priorize para acesso indevido, autenticação, limites e webhooks. Some o guardião ao CI/pre-commit para rodar a cada mudança (`integracoes.md`).
+
+### Quando quem escreve e quem revisa é a mesma IA
+Ela repete o próprio engano na revisão e no teste. Para quebrar o ciclo:
+- O teste nasce do **ataque ou do erro real**, e você o vê falhar antes da correção.
+- Não aceite teste afrouxado, pulado ou reescrito para passar; mudança em teste e em código na mesma correção merece leitura dobrada.
+- Revisão em contexto novo: `agentes/revisor-de-seguranca.md`, que recebe só o código, não a justificativa.
+- Erros que ela mais repete: arrumar um caminho e esquecer o irmão (criar × editar, web × app); campo novo que não entra no `select`; dado falso de teste que esconde a falha de produção; desfazer na tela quando a gravação falhou.
